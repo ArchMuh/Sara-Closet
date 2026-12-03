@@ -1,8 +1,14 @@
 'use strict';
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { sanitizeQuery } = require('./validate');
+const { studioPrompt, tryOnPrompt, SLOT_WORDS } = require('./prompts');
 
 const MAX_BODY = 4 * 1024;
+/** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
+const MAX_IMAGE_BODY = 4 * 1024 * 1024;
+const MAX_IMAGE_B64 = 1.5 * 1024 * 1024;
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 function send(res, status, body) {
   const json = JSON.stringify(body);
@@ -14,13 +20,19 @@ function send(res, status, body) {
   res.end(json);
 }
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY) {
+  // Hosts such as Vercel may have read the body already.
+  if (req.body !== undefined && req.body !== null) {
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+    if (Buffer.byteLength(raw) > max) return Promise.reject(Object.assign(new Error('body too large'), { status: 413 }));
+    return Promise.resolve(raw);
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         reject(Object.assign(new Error('body too large'), { status: 413 }));
         req.destroy();
         return;
@@ -30,6 +42,20 @@ function readBody(req) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+/** One validated input image, or null. */
+function imageInput(v) {
+  if (!v || typeof v !== 'object') return null;
+  const mimeType = IMAGE_TYPES.includes(v.mimeType) ? v.mimeType : null;
+  const data = typeof v.data === 'string' && /^[A-Za-z0-9+/=\s]+$/.test(v.data) && v.data.length <= MAX_IMAGE_B64 ? v.data.replace(/\s/g, '') : null;
+  return mimeType && data ? { mimeType, data } : null;
+}
+
+function sameSecret(a, b) {
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
 async function run(provider, q) {
@@ -45,16 +71,65 @@ async function run(provider, q) {
  * Lookup service. Providers are injected so they can be swapped or faked in tests.
  * Logs never include request bodies (no user data at rest).
  */
-function createLookupHandler({ barcode, feed, search, rateLimitPerMin = 30, now = () => Date.now(), log = () => {} }) {
-  const hits = new Map();
-  const limited = (ip) => {
-    const t = now();
-    const recent = (hits.get(ip) || []).filter((x) => t - x < 60000);
-    recent.push(t);
-    hits.set(ip, recent);
-    if (hits.size > 5000) hits.clear();
-    return recent.length > rateLimitPerMin;
+function createLookupHandler({
+  barcode,
+  feed,
+  search,
+  image = null,
+  accessCode = null,
+  rateLimitPerMin = 30,
+  imageRateLimitPerMin = 8,
+  now = () => Date.now(),
+  log = () => {},
+}) {
+  const limiter = (perMin) => {
+    const hits = new Map();
+    return (ip) => {
+      const t = now();
+      const recent = (hits.get(ip) || []).filter((x) => t - x < 60000);
+      recent.push(t);
+      hits.set(ip, recent);
+      if (hits.size > 5000) hits.clear();
+      return recent.length > perMin;
+    };
   };
+  const limited = limiter(rateLimitPerMin);
+  const imageLimited = limiter(imageRateLimitPerMin);
+  const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || 'unknown';
+
+  /** Shared checks for the paid image routes. Returns the parsed body, or null after replying. */
+  async function imageRequest(req, res) {
+    if (!image || !image.configured) {
+      send(res, 503, { error: 'AI photos are not set up on this server (GEMINI_API_KEY is missing)' });
+      return null;
+    }
+    // The image routes cost money per call, so they can be locked with an access code.
+    if (accessCode && !sameSecret(req.headers['x-sara-access'], accessCode)) {
+      send(res, 401, { error: 'wrong or missing access code' });
+      return null;
+    }
+    if (imageLimited(clientIp(req))) {
+      send(res, 429, { error: 'too many requests, wait a minute' });
+      return null;
+    }
+    try {
+      return JSON.parse((await readBody(req, MAX_IMAGE_BODY)) || '{}');
+    } catch (e) {
+      send(res, e.status === 413 ? 413 : 400, { error: e.status === 413 ? 'images too large' : 'invalid JSON' });
+      return null;
+    }
+  }
+
+  async function generate(res, kind, req) {
+    try {
+      const out = await image.generate(req);
+      log({ event: kind, ok: true });
+      return send(res, 200, { image: out });
+    } catch (e) {
+      log({ event: kind, ok: false, message: e.message });
+      return send(res, e.status || 502, { error: e.message });
+    }
+  }
 
   return async function handler(req, res) {
     const url = new URL(req.url || '/', 'http://localhost');
@@ -66,12 +141,13 @@ function createLookupHandler({ barcode, feed, search, rateLimitPerMin = 30, now 
             barcode: barcode && barcode.configured ? 'ok' : 'notConfigured',
             feed: feed && feed.configured ? 'ok' : 'notConfigured',
             search: search && search.configured ? 'ok' : 'notConfigured',
+            image: image && image.configured ? 'ok' : 'notConfigured',
           },
+          accessCodeRequired: !!accessCode,
         });
       }
       if (req.method === 'POST' && url.pathname === '/v1/lookup') {
-        const ip = (req.socket && req.socket.remoteAddress) || 'unknown';
-        if (limited(ip)) return send(res, 429, { error: 'rate limited' });
+        if (limited(clientIp(req))) return send(res, 429, { error: 'rate limited' });
         let body;
         try {
           body = JSON.parse((await readBody(req)) || '{}');
@@ -88,6 +164,24 @@ function createLookupHandler({ barcode, feed, search, rateLimitPerMin = 30, now 
           candidates,
           providers: { barcode: b.status, feed: f.status, search: s.status },
         });
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/studio') {
+        const body = await imageRequest(req, res);
+        if (!body) return undefined;
+        const img = imageInput(body.image);
+        if (!img) return send(res, 400, { error: 'image required (jpeg, png or webp, base64)' });
+        return generate(res, 'studio', { prompt: studioPrompt({ label: body.label }), images: [img], aspectRatio: '2:3' });
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/tryon') {
+        const body = await imageRequest(req, res);
+        if (!body) return undefined;
+        const raw = Array.isArray(body.items) ? body.items.slice(0, 8) : [];
+        const items = raw
+          .map((it) => ({ slot: it && SLOT_WORDS[it.slot] ? it.slot : 'accessory', label: it && it.label, image: imageInput(it && it.image) }))
+          .filter((it) => it.image);
+        if (!items.length) return send(res, 400, { error: 'at least one item image required' });
+        const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
+        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person }), images: items.map((it) => it.image), aspectRatio: '2:3' });
       }
       return send(res, 404, { error: 'not found' });
     } catch (e) {

@@ -49,7 +49,7 @@ describe('lookup server', () => {
     const res = await fetch(`${ctx.base}/v1/health`);
     const text = await res.text();
     expect(res.status).toBe(200);
-    expect(JSON.parse(text).providers).toEqual({ barcode: 'ok', feed: 'ok', search: 'ok' });
+    expect(JSON.parse(text).providers).toEqual({ barcode: 'ok', feed: 'ok', search: 'ok', image: 'notConfigured' });
     expect(text).not.toContain('secret-key');
   });
 

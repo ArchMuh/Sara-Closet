@@ -9,7 +9,7 @@ describe('lookup client', () => {
   });
 
   it('reports a missing server instead of pretending', async () => {
-    expect(await lookupProduct({ lookupEnabled: true, lookupUrl: '' }, { gtin: '4006381333931' })).toEqual({ kind: 'notConfigured' });
+    expect(await lookupProduct({ lookupEnabled: true, lookupUrl: '' }, { brand: 'Acme', styleCode: 'AC-1234' })).toEqual({ kind: 'notConfigured' });
     expect(normalizeBaseUrl('not a url')).toBeNull();
     expect(normalizeBaseUrl('https://lookup.example.com/')).toBe('https://lookup.example.com');
   });
@@ -45,6 +45,30 @@ describe('lookup client', () => {
       if (r.kind === 'done') expect(r.result.level).toBe('possible');
     } finally {
       global.fetch = realFetch;
+    }
+  });
+
+  it('looks barcodes up for free without a server, sending only the barcode', async () => {
+    const calls: string[] = [];
+    const orig = global.fetch;
+    global.fetch = jest.fn(async (url: string) => {
+      calls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ items: [{ title: 'Denim jacket', brand: 'Acme', ean: '4006381333931', color: 'Black', offers: [{ link: 'https://shop.example/p/1' }] }] }),
+      };
+    }) as unknown as typeof fetch;
+    try {
+      const r = await lookupProduct({ lookupEnabled: true, lookupUrl: '' }, { gtin: '4006381333931', brand: 'Acme', size: 'M' });
+      expect(calls).toEqual(['https://api.upcitemdb.com/prod/trial/lookup?upc=4006381333931']);
+      expect(r.kind).toBe('done');
+      if (r.kind === 'done') {
+        expect(r.result.results[0].level).toBe('exact');
+        expect(r.result.results[0].candidate.url).toBe('https://shop.example/p/1');
+      }
+    } finally {
+      global.fetch = orig;
     }
   });
 });

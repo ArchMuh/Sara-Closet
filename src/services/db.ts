@@ -26,7 +26,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   language: 'system',
-  lookupEnabled: false,
+  lookupEnabled: true, // free barcode database; only the barcode number is sent, and only when the user taps Look up
   lookupUrl: process.env.EXPO_PUBLIC_LOOKUP_URL ?? '',
 };
 

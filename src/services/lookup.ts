@@ -1,8 +1,9 @@
 /**
  * Optional product lookup client. Off by default.
  *
- * The app never holds provider API keys: it talks only to the user's own lookup server (see /backend),
- * which keeps the keys. Only the identifiers the user confirmed are sent — barcode, brand, style code,
+ * The app never holds provider API keys. Without a server, barcodes are looked up for free in UPCitemdb's
+ * public, keyless trial database; with the user's own lookup server (see /backend) style-code search and
+ * paid databases are added, and that server keeps any keys. Only the identifiers the user confirmed are sent — barcode, brand, style code,
  * colour and size. Photos are never sent.
  *
  * The server returns raw candidates; classification (exact / possible / not found) is done here with the
@@ -111,15 +112,67 @@ export function minimalQuery(q: LookupQuery): LookupQuery {
   };
 }
 
+const UPC_TRIAL = 'https://api.upcitemdb.com/prod/trial/lookup';
+
+/** Maps UPCitemdb's public JSON to candidates (then validated like any untrusted server data). */
+export function parseUpcItemDb(json: unknown): ProductCandidate[] {
+  const items = json && typeof json === 'object' && Array.isArray((json as { items?: unknown }).items) ? (json as { items: Record<string, unknown>[] }).items : [];
+  return sanitizeCandidates(
+    items.slice(0, 5).map((it) => ({
+      title: it.title,
+      brand: it.brand,
+      gtins: [it.ean, it.upc, it.gtin].filter(Boolean).map(String),
+      styleCode: it.model || null,
+      color: it.color,
+      size: it.size,
+      category: it.category,
+      url: Array.isArray(it.offers) && it.offers[0] && typeof it.offers[0] === 'object' ? (it.offers[0] as { link?: unknown }).link : null,
+      source: 'UPCitemdb',
+      sourceKind: 'barcodeDatabase',
+    })),
+  );
+}
+
+/**
+ * Free barcode lookup with no server and no key: UPCitemdb's public trial endpoint, called from the
+ * phone. Only the barcode number is sent. The trial allows a limited number of lookups per day.
+ */
+async function directBarcodeLookup(gtin: string): Promise<ProductCandidate[]> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch(`${UPC_TRIAL}?upc=${encodeURIComponent(gtin)}`, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
+    if (res.status === 404) return [];
+    if (res.status === 429) throw new Error('the free barcode database limit for today was reached; try again tomorrow');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return parseUpcItemDb(await res.json());
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw new Error('timed out');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function lookupProduct(
   settings: { lookupEnabled: boolean; lookupUrl: string },
   query: LookupQuery,
 ): Promise<LookupState> {
   if (!settings.lookupEnabled) return { kind: 'off' };
   const base = normalizeBaseUrl(settings.lookupUrl);
-  if (!base) return { kind: 'notConfigured' };
-  if (!(await isOnline())) return { kind: 'offline' };
   const q = minimalQuery(query);
+  if (!base) {
+    // No server of your own: barcodes still work for free, straight from the phone.
+    if (!q.gtin) return { kind: 'notConfigured' };
+    if (!(await isOnline())) return { kind: 'offline' };
+    try {
+      const candidates = await directBarcodeLookup(q.gtin);
+      return { kind: 'done', result: { ...classifyAll(q, candidates), providers: { barcode: 'ok', search: 'notConfigured' } } };
+    } catch (e) {
+      return { kind: 'error', reason: (e as Error).message || 'unknown error' };
+    }
+  }
+  if (!(await isOnline())) return { kind: 'offline' };
   try {
     const json = (await fetchJson(`${base}/v1/lookup`, { method: 'POST', body: JSON.stringify(q) })) as Record<string, unknown>;
     const candidates = sanitizeCandidates(json?.candidates);
