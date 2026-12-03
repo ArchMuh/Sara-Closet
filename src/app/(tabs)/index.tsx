@@ -3,7 +3,7 @@ import { FlatList, Pressable, ScrollView, View } from 'react-native';
 
 import { getLang, t } from '@/i18n';
 import { useApp } from '@/state/app';
-import { Banner, Button, GarmentImage, Hairline, Numbered, Screen, Txt } from '@/ui/components';
+import { Banner, Button, GarmentImage, Hairline, Numbered, Screen, TILE_RATIO, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
 import { describeGarment } from '@/ui/outfit';
 import { useChoosePhoto } from '@/ui/useChoosePhoto';
@@ -78,10 +78,11 @@ export default function Today() {
               data={recent}
               keyExtractor={(g) => g.id}
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 2 }}
+              style={{ marginEnd: -space.md }}
+              contentContainerStyle={{ gap: 6, paddingEnd: space.md }}
               renderItem={({ item }) => (
                 <Pressable onPress={() => router.push(`/item/${item.id}`)} accessibilityRole="button" accessibilityLabel={describeGarment(item)}>
-                  <GarmentImage photo={item.photo} style={{ width: 128, height: 170 }} />
+                  <GarmentImage photo={item.photo} inset={0.12} style={{ width: 160, height: 160 * TILE_RATIO }} />
                 </Pressable>
               )}
             />

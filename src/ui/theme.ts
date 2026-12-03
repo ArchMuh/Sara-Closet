@@ -10,7 +10,7 @@ export const palettes = {
     textMuted: '#707070',
     hairline: '#E2E2E2',
     surface: '#F6F6F6',
-    /** Background behind garment photos: product-shot white/grey. */
+    /** Background behind garment photos: product-shot grey so tiles stay visible on the white page. */
     photoBg: '#F3F3F1',
     inverseBg: '#000000',
     inverseText: '#FFFFFF',
@@ -24,7 +24,8 @@ export const palettes = {
     textMuted: '#8F8F8F',
     hairline: '#2B2B2B',
     surface: '#0E0E0E',
-    photoBg: '#F3F3F1',
+    /** Pure white product tiles on black, like an e-commerce catalogue. */
+    photoBg: '#FFFFFF',
     inverseBg: '#FFFFFF',
     inverseText: '#000000',
     accent: '#D07A90',

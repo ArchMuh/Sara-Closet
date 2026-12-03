@@ -2,11 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 
-import { COLORS, COLOR_BY_ID } from '@/core/taxonomy';
+import { COLORS } from '@/core/taxonomy';
 import { CATEGORIES, type Category, type Garment } from '@/core/types';
 import { t, tk } from '@/i18n';
 import { useApp, type WardrobeSource } from '@/state/app';
-import { Chip, ChipRow, GarmentImage, IconButton, SampleTag, Screen, Txt } from '@/ui/components';
+import { Chip, ChipRow, IconButton, ProductCard, SampleTag, Screen, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
 import { describeGarment } from '@/ui/outfit';
 import { space, type } from '@/ui/theme';
@@ -38,6 +38,13 @@ function matchesQuery(g: Garment, q: string): boolean {
     .every((w) => hay.includes(w));
 }
 
+/** Second card line, in the spot a catalogue shows the price: brand, else colour, plus wear count. */
+function cardSubline(g: Garment): string {
+  const lead = g.brand?.trim() || (g.primaryColor ? tk('color', g.primaryColor) : '');
+  const worn = g.timesWorn ? t('closet.worn', { n: g.timesWorn }) : '';
+  return [lead, worn].filter(Boolean).join(' · ');
+}
+
 export default function Closet() {
   const app = useApp();
   const c = app.colors;
@@ -48,7 +55,8 @@ export default function Closet() {
   const [showFilters, setShowFilters] = useState(false);
   const [q, setQ] = useState('');
   const { width } = useWindowDimensions();
-  const colW = (width - 2) / 2;
+  const GUTTER = space.md + 4;
+  const colW = (width - space.md * 2 - GUTTER) / 2;
 
   const all = app.closetFor(source);
   const list = useMemo(
@@ -122,33 +130,26 @@ export default function Closet() {
         key="grid"
         numColumns={2}
         keyExtractor={(g) => g.id}
-        columnWrapperStyle={{ gap: 2 }}
-        contentContainerStyle={{ gap: 2, paddingTop: space.sm, paddingBottom: space.xxl }}
+        columnWrapperStyle={{ gap: GUTTER, paddingHorizontal: space.md }}
+        contentContainerStyle={{ gap: space.xl, paddingTop: space.lg, paddingBottom: space.xxl }}
         ListEmptyComponent={
           <Txt variant="label" muted style={{ textAlign: 'center', padding: space.xl }}>
             {all.length ? t('closet.noResults') : t('closet.empty')}
           </Txt>
         }
         renderItem={({ item }) => (
-          <Pressable onPress={() => router.push(`/item/${item.id}`)} accessibilityRole="button" accessibilityLabel={describeGarment(item)} style={{ width: colW }}>
-            <GarmentImage photo={item.photo} style={{ width: colW, height: colW * 1.3 }} />
-            <View style={{ padding: space.sm, gap: 2, minHeight: 52 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                {item.primaryColor ? <View style={{ width: 8, height: 8, backgroundColor: COLOR_BY_ID[item.primaryColor]?.hex, borderWidth: StyleSheet.hairlineWidth, borderColor: c.hairline }} /> : null}
-                <Txt variant="small" numberOfLines={1} style={{ flex: 1 }} color={!item.category ? c.accent : undefined}>
-                  {item.category ? describeGarment(item) : t('closet.needsDetails')}
-                </Txt>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                {item.isSample ? <SampleTag /> : null}
-                {item.timesWorn ? (
-                  <Txt variant="small" muted style={{ fontSize: 10 }}>
-                    {t('closet.worn', { n: item.timesWorn })}
-                  </Txt>
-                ) : null}
-              </View>
-            </View>
-          </Pressable>
+          <ProductCard
+            photo={item.photo}
+            width={colW}
+            name={item.category ? describeGarment(item) : t('closet.needsDetails')}
+            nameColor={!item.category ? c.accent : undefined}
+            sub={cardSubline(item)}
+            badge={item.isSample ? <SampleTag /> : null}
+            accessibilityLabel={describeGarment(item)}
+            onPress={() => router.push(`/item/${item.id}`)}
+            onPlus={item.category ? () => router.push({ pathname: '/style', params: { anchor: item.id } }) : undefined}
+            plusLabel={t('item.styleThis')}
+          />
         )}
       />
     </Screen>

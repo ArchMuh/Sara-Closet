@@ -293,13 +293,27 @@ export function Banner({ text, tone = 'info', action }: { text: string; tone?: '
 }
 
 /** Garment photo on a product-shot background. Shows a placeholder (never crashes) when the file is missing. */
-export function GarmentImage({ photo, style, fit = 'contain', label }: { photo: PhotoRef | null | undefined; style?: StyleProp<ViewStyle>; fit?: 'contain' | 'cover'; label?: string }) {
+export function GarmentImage({
+  photo,
+  style,
+  fit = 'contain',
+  label,
+  inset = 0,
+}: {
+  photo: PhotoRef | null | undefined;
+  style?: StyleProp<ViewStyle>;
+  fit?: 'contain' | 'cover';
+  label?: string;
+  /** Fraction of the tile kept empty around the garment (product-shot breathing room), e.g. 0.14. */
+  inset?: number;
+}) {
   const c = useColors();
   const src = photoSource(photo);
+  const pad = `${Math.round(inset * 100)}%` as const;
   return (
     <View style={[{ backgroundColor: c.photoBg, overflow: 'hidden' }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? 'image' : undefined}>
       {src ? (
-        <Image source={src} style={StyleSheet.absoluteFill} contentFit={fit} transition={120} />
+        <Image source={src} style={inset ? { position: 'absolute', top: pad, bottom: pad, left: pad, right: pad } : StyleSheet.absoluteFill} contentFit={fit} transition={120} />
       ) : (
         <View style={styles.missing}>
           <Icon name="hanger" color="#9A9A9A" size={26} />
@@ -308,6 +322,66 @@ export function GarmentImage({ photo, style, fit = 'contain', label }: { photo: 
           </Txt>
         </View>
       )}
+    </View>
+  );
+}
+
+/** Tile proportion used by catalogue-style product cards (height / width). */
+export const TILE_RATIO = 1.5;
+
+/**
+ * Catalogue product card: white photo tile, one-line uppercase name with a "+" action on the right,
+ * and a quiet second line underneath.
+ */
+export function ProductCard({
+  photo,
+  width,
+  name,
+  sub,
+  onPress,
+  onPlus,
+  plusLabel,
+  nameColor,
+  badge,
+  accessibilityLabel,
+}: {
+  photo: PhotoRef | null | undefined;
+  width: number;
+  name: string;
+  sub?: string;
+  onPress: () => void;
+  onPlus?: () => void;
+  plusLabel?: string;
+  nameColor?: string;
+  badge?: ReactNode;
+  accessibilityLabel?: string;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ width }}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? name}>
+        <GarmentImage photo={photo} inset={0.14} style={{ width, height: width * TILE_RATIO }} />
+      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 10, minHeight: 34 }}>
+        <Pressable onPress={onPress} style={{ flex: 1 }} accessible={false}>
+          <Txt variant="small" numberOfLines={1} color={nameColor} style={{ fontSize: 12.5 }}>
+            {name}
+          </Txt>
+        </Pressable>
+        {onPlus ? (
+          <Pressable onPress={onPlus} accessibilityRole="button" accessibilityLabel={plusLabel} hitSlop={10} style={{ paddingStart: space.sm }}>
+            <Icon name="plus" color={c.text} size={18} />
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 }}>
+        {badge}
+        {sub ? (
+          <Txt variant="small" numberOfLines={1} style={{ fontSize: 12.5, flexShrink: 1 }}>
+            {sub}
+          </Txt>
+        ) : null}
+      </View>
     </View>
   );
 }
