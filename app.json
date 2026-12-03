@@ -1,41 +1,71 @@
 {
   "expo": {
-    "name": "sara-closet",
+    "name": "Sara Closet",
     "slug": "sara-closet",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/brand/icon.png",
     "scheme": "saracloset",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#000000",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.saracloset.app",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "icon": "./assets/brand/icon.png",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
+      "package": "com.saracloset.app",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/brand/adaptive-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
     },
     "web": {
-      "output": "server",
       "favicon": "./assets/images/favicon.png"
+    },
+    "locales": {
+      "ar": "./src/i18n/native/ar.json"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#000000",
+          "image": "./assets/brand/blank.png",
+          "imageWidth": 1,
+          "dark": { "backgroundColor": "#000000", "image": "./assets/brand/blank.png" }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Sara uses the camera to photograph your clothes and, if you choose, a barcode or price tag. Photos stay on your device.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sara lets you choose a photo of a piece of clothing from your library. Photos stay on your device.",
+          "cameraPermission": "Sara uses the camera to photograph your clothes. Photos stay on your device.",
+          "microphonePermission": false
         }
       ],
       "expo-sqlite",
       "expo-localization",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

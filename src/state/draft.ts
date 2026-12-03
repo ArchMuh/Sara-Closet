@@ -1,0 +1,106 @@
+/**
+ * The piece currently being added or edited. Lives in memory across the add-flow screens
+ * (camera → photo → review → scan). Files are already written to the item folder as the user goes,
+ * so nothing captured is lost if a later step (recognition, lookup) fails.
+ */
+import { uuid } from 'expo';
+import { useSyncExternalStore } from 'react';
+
+import type { GarmentSuggestions } from '../core/suggestions';
+import type { CropRect, Garment } from '../core/types';
+
+export interface Draft {
+  id: string;
+  mode: 'new' | 'edit';
+  /** Relative path of the stored original photo. */
+  originalPath: string;
+  originalSize: { width: number; height: number };
+  cutoutPath: string | null;
+  useCutout: boolean;
+  crop: CropRect | null;
+  displayPath: string | null;
+  suggestions: GarmentSuggestions | null;
+  analyzing: boolean;
+  /** The editable record; saved as-is. */
+  garment: Garment;
+  /** The garment's photo set before this edit began (to clean up or restore). */
+  base: Garment | null;
+}
+
+let draft: Draft | null = null;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function newItemId(): string {
+  return uuid.v4();
+}
+
+export function emptyGarment(id: string, photoPath: string): Garment {
+  const now = new Date().toISOString();
+  return {
+    id,
+    isSample: false,
+    category: null,
+    subcategory: null,
+    primaryColor: null,
+    accentColors: [],
+    pattern: null,
+    styles: [],
+    formality: null,
+    seasons: [],
+    sleeve: null,
+    length: null,
+    brand: null,
+    size: null,
+    material: null,
+    productCode: null,
+    productUrl: null,
+    lookupSource: null,
+    notes: null,
+    photo: { kind: 'file', path: photoPath },
+    originalPhoto: { kind: 'file', path: photoPath },
+    cutoutPhoto: null,
+    crop: null,
+    backgroundRemoved: false,
+    timesWorn: 0,
+    lastWornAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function getDraft(): Draft | null {
+  return draft;
+}
+
+export function activeDraftId(): string | null {
+  return draft?.id ?? null;
+}
+
+export function setDraft(next: Draft | null) {
+  draft = next;
+  emit();
+}
+
+export function updateDraft(patch: Partial<Draft>) {
+  if (!draft) return;
+  draft = { ...draft, ...patch };
+  emit();
+}
+
+export function updateDraftGarment(patch: Partial<Garment>) {
+  if (!draft) return;
+  draft = { ...draft, garment: { ...draft.garment, ...patch } };
+  emit();
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
+export function useDraft(): Draft | null {
+  return useSyncExternalStore(subscribe, getDraft, getDraft);
+}

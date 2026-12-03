@@ -12,7 +12,11 @@
       "@modules/*": [
         "./modules/*"
       ]
-    }
+    },
+    "types": [
+      "jest",
+      "node"
+    ]
   },
   "include": [
     "**/*.ts",

@@ -70,7 +70,7 @@ export function passesItemConstraints(e: Effective, req: StyleRequest): boolean 
 
   if (req.weather) {
     const w = RULES.weather[req.weather];
-    if (g.subcategory && w.excludeSubcategories.includes(g.subcategory)) return false;
+    if (g.subcategory && (w.excludeSubcategories as readonly string[]).includes(g.subcategory)) return false;
     if (g.category === 'outerwear') {
       if (e.warmth > w.maxLayerWarmth) return false;
     } else if (g.category !== 'accessory' && g.category !== 'shoes') {

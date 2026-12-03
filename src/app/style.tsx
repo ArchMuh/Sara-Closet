@@ -1,0 +1,270 @@
+import { uuid } from 'expo';
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+
+import { evaluateOutfit, generateOutfits, swapOptions } from '@/core/engine';
+import { bandForTemperature } from '@/core/rules';
+import type { CoverageLevel, Occasion, OutfitSuggestion, Slot, StyleRequest, StyleResult, WeatherBand } from '@/core/types';
+import { t, tk } from '@/i18n';
+import { useApp, type WardrobeSource } from '@/state/app';
+import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Numbered, Screen, Toggle, Txt } from '@/ui/components';
+import { Icon } from '@/ui/icons';
+import { Collage, describeGarment, reasonSentence } from '@/ui/outfit';
+import { space } from '@/ui/theme';
+
+const OCCASIONS: Occasion[] = ['everyday', 'work', 'date', 'formal', 'active', 'lounge'];
+const WEATHER: WeatherBand[] = ['cold', 'cool', 'mild', 'warm', 'hot'];
+const COVERAGE: CoverageLevel[] = ['any', 'more', 'most'];
+
+export default function StyleScreen() {
+  const app = useApp();
+  const c = app.colors;
+  const params = useLocalSearchParams<{ anchor?: string; source?: string }>();
+  const anchorGarment = params.anchor ? app.findGarment(params.anchor) : undefined;
+  const [source, setSource] = useState<WardrobeSource>(params.source === 'sample' || anchorGarment?.isSample ? 'sample' : 'mine');
+  const [occasion, setOccasion] = useState<Occasion | undefined>();
+  const [weather, setWeather] = useState<WeatherBand | undefined>();
+  const [temp, setTemp] = useState('');
+  const [coverage, setCoverage] = useState<CoverageLevel>('any');
+  const [noHeels, setNoHeels] = useState(false);
+  const [locked, setLocked] = useState<Partial<Record<Slot, string>>>({});
+  const [showFilters, setShowFilters] = useState(false);
+  // Swaps edit the generated looks; edits belong to one generation and reset when filters/locks change.
+  const [edited, setEdited] = useState<{ base: StyleResult; looks: OutfitSuggestion[]; swapIdx: Record<string, number>; note: string | null } | null>(null);
+  const [savedKeys, setSavedKeys] = useState<Record<string, string>>({});
+  const [wornKeys, setWornKeys] = useState<Set<string>>(new Set());
+
+  const closet = app.closetFor(source);
+  const req: StyleRequest = useMemo(
+    () => ({ anchorId: params.anchor, locked, occasion, weather, coverage, noHeels, maxOutfits: 3 }),
+    [params.anchor, locked, occasion, weather, coverage, noHeels],
+  );
+  const result = useMemo(() => generateOutfits(closet, req), [closet, req]);
+
+  const current = edited && edited.base === result ? edited : { base: result, looks: result.outfits, swapIdx: {} as Record<string, number>, note: null as string | null };
+  const { looks, swapIdx, note } = current;
+  const setNote = (text: string | null) => setEdited({ ...current, note: text });
+
+  const onTemp = (s: string) => {
+    setTemp(s);
+    const n = parseFloat(s.replace(',', '.'));
+    if (Number.isFinite(n)) setWeather(bandForTemperature(n));
+  };
+
+  const toggleLock = (slot: Slot, id: string) => {
+    Haptics.selectionAsync().catch(() => undefined);
+    setLocked((prev) => {
+      const next = { ...prev };
+      if (next[slot] === id) delete next[slot];
+      else next[slot] = id;
+      return next;
+    });
+  };
+
+  const swap = (lookIndex: number, slot: Slot) => {
+    const look = looks[lookIndex];
+    const opts = swapOptions(closet, req, look.items, slot);
+    if (!opts.length) {
+      setNote(t('style.noSwap', { slot: tk('cat', slot).toLowerCase() }));
+      return;
+    }
+    const k = `${lookIndex}:${slot}`;
+    const i = (swapIdx[k] ?? -1) + 1;
+    const nextId = opts[i % opts.length];
+    const updated = evaluateOutfit(closet, req, { ...look.items, [slot]: nextId });
+    setEdited({
+      base: result,
+      looks: looks.map((l, j) => (j === lookIndex ? { ...updated, warnings: look.warnings } : l)),
+      swapIdx: { ...swapIdx, [k]: i },
+      note: null,
+    });
+  };
+
+  const save = async (look: OutfitSuggestion) => {
+    if (savedKeys[look.key]) return;
+    const id = uuid.v4();
+    await app.saveOutfit({ id, source, items: look.items, occasion: occasion ?? null, weather: weather ?? null, createdAt: new Date().toISOString(), wornDates: [] });
+    setSavedKeys({ ...savedKeys, [look.key]: id });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  };
+
+  const worn = async (look: OutfitSuggestion) => {
+    const ids = Object.values(look.items).filter(Boolean) as string[];
+    await app.markWorn(ids);
+    const savedId = savedKeys[look.key];
+    const today = new Date().toISOString();
+    if (savedId) {
+      const o = app.outfits.find((x) => x.id === savedId);
+      if (o) await app.saveOutfit({ ...o, wornDates: [...o.wornDates, today] });
+    } else {
+      const id = uuid.v4();
+      await app.saveOutfit({ id, source, items: look.items, occasion: occasion ?? null, weather: weather ?? null, createdAt: today, wornDates: [today] });
+      setSavedKeys({ ...savedKeys, [look.key]: id });
+    }
+    setWornKeys(new Set([...wornKeys, look.key]));
+  };
+
+  const realLooks = looks.filter((l) => l.key);
+  const errors = looks.filter((l) => !l.key).flatMap((l) => l.warnings);
+  const filterCount = [occasion, weather, coverage !== 'any' ? coverage : undefined, noHeels || undefined].filter(Boolean).length;
+
+  return (
+    <Screen>
+      <Header title={anchorGarment ? t('style.titlePiece') : t('style.titleBuild')} onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={{ paddingBottom: space.xxl }}>
+        <View style={{ paddingHorizontal: space.md, gap: space.md }}>
+          {!params.anchor ? (
+            <View style={{ flexDirection: 'row', gap: space.lg }} accessibilityRole="tablist">
+              {(['mine', 'sample'] as WardrobeSource[]).map((s) => (
+                <Pressable key={s} onPress={() => { setSource(s); setLocked({}); }} accessibilityRole="tab" accessibilityState={{ selected: source === s }} style={{ minHeight: 44, justifyContent: 'center', gap: 4 }}>
+                  <Txt variant={source === s ? 'labelStrong' : 'label'} muted={source !== s}>
+                    {s === 'mine' ? t('closet.mine') : t('closet.sample')}
+                  </Txt>
+                  <View style={{ height: 1, backgroundColor: source === s ? c.text : 'transparent' }} />
+                </Pressable>
+              ))}
+            </View>
+          ) : anchorGarment ? (
+            <Txt variant="body" muted>
+              {describeGarment(anchorGarment)}
+            </Txt>
+          ) : null}
+
+          <Pressable onPress={() => setShowFilters((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showFilters }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+            <Icon name="sliders" color={c.text} size={20} />
+            <Txt variant="labelStrong" style={{ flex: 1 }}>
+              {t('style.filters')}
+              {filterCount ? ` (${filterCount})` : ''}
+            </Txt>
+            <Txt variant="small" muted>
+              {t('style.offline')}
+            </Txt>
+          </Pressable>
+
+          {showFilters ? (
+            <View style={{ gap: space.md }}>
+              <Txt variant="small" muted>
+                {t('style.occasion')}
+              </Txt>
+              <ChipRow>
+                {OCCASIONS.map((o) => (
+                  <Chip key={o} label={tk('occasion', o)} selected={occasion === o} onPress={() => setOccasion(occasion === o ? undefined : o)} />
+                ))}
+              </ChipRow>
+              <Txt variant="small" muted>
+                {t('style.weather')}
+              </Txt>
+              <ChipRow>
+                {WEATHER.map((w) => (
+                  <Chip key={w} label={`${tk('weather', w)} · ${t(`weather.${w}Hint` as 'weather.coldHint')}`} selected={weather === w} onPress={() => { setTemp(''); setWeather(weather === w ? undefined : w); }} />
+                ))}
+              </ChipRow>
+              <Field label={t('style.temperature')} value={temp} onChangeText={onTemp} keyboardType="number-pad" />
+              <Txt variant="small" muted>
+                {t('style.coverage')}
+              </Txt>
+              <ChipRow>
+                {COVERAGE.map((cv) => (
+                  <Chip key={cv} label={tk('coverage', cv)} selected={coverage === cv} onPress={() => setCoverage(cv)} />
+                ))}
+              </ChipRow>
+              <Txt variant="small" muted>
+                {t('style.coverageNote')}
+              </Txt>
+              <Toggle label={t('style.noHeels')} value={noHeels} onValueChange={setNoHeels} />
+            </View>
+          ) : null}
+          <Hairline />
+
+          {errors.map((w) => (
+            <Banner key={w} tone="warn" text={t(`style.warn.${w}`)} />
+          ))}
+          {result.skippedUncategorized > 0 && source === 'mine' ? (
+            <Txt variant="small" color={c.accent}>
+              {t('style.skipped', { n: result.skippedUncategorized })}
+            </Txt>
+          ) : null}
+          {note ? <Banner text={note} /> : null}
+
+          {!realLooks.length && !errors.length ? (
+            <View style={{ gap: space.md, paddingVertical: space.lg }}>
+              <Txt variant="displaySm">{t('style.noneTitle')}</Txt>
+              <Txt variant="body" muted>
+                {t('style.noneBody')}
+              </Txt>
+              <Button label={t('today.takePhoto')} variant="primary" icon="camera" onPress={() => router.push('/add/camera')} />
+              {source === 'mine' ? <Button label={t('today.trySample')} onPress={() => setSource('sample')} /> : null}
+            </View>
+          ) : null}
+        </View>
+
+        {realLooks.map((look, i) => {
+          const missingText = look.missing.map((m) => t(`style.missing.${m}`)).join(', ');
+          const sentence = reasonSentence(look.reasons, closet);
+          const isSaved = !!savedKeys[look.key];
+          const isWorn = wornKeys.has(look.key);
+          return (
+            <View key={`${i}-${look.key}`} style={{ marginTop: space.lg, gap: space.sm }}>
+              <View style={{ paddingHorizontal: space.md }}>
+                <Numbered n={i + 1} label={look.complete ? t('style.look') : t('style.incomplete')} />
+              </View>
+              <Collage
+                items={look.items}
+                closet={closet}
+                onPressItem={(_, id) => router.push(`/item/${id}`)}
+                renderBadge={(slot, id) => {
+                  const g = closet.find((x) => x.id === id);
+                  const name = describeGarment(g);
+                  const isLocked = locked[slot] === id || params.anchor === id;
+                  return (
+                    <>
+                      <Pressable
+                        onPress={() => swap(i, slot)}
+                        disabled={params.anchor === id || locked[slot] === id}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('style.swap', { item: name })}
+                        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: params.anchor === id || locked[slot] === id ? 0 : 1 }}
+                      >
+                        <Icon name="swap" color="#000" size={18} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => params.anchor !== id && toggleLock(slot, id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ checked: isLocked }}
+                        accessibilityLabel={isLocked ? t('style.unlock', { item: name }) : t('style.lock', { item: name })}
+                        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Icon name={isLocked ? 'lock' : 'unlock'} color="#000" size={18} strokeWidth={isLocked ? 1.8 : 1.2} />
+                      </Pressable>
+                    </>
+                  );
+                }}
+              />
+              <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
+                {sentence ? <Txt variant="body">{sentence}</Txt> : null}
+                {!look.complete && missingText ? (
+                  <Txt variant="body" color={c.accent}>
+                    {t('style.missingLine', { list: missingText })}
+                  </Txt>
+                ) : null}
+                {look.warnings.map((w) => (
+                  <Txt key={w} variant="small" color={c.accent}>
+                    {t(`style.warn.${w}`)}
+                  </Txt>
+                ))}
+                <View style={{ flexDirection: 'row', gap: space.sm }}>
+                  <Button label={isSaved ? t('style.saved') : t('style.saveLook')} icon={isSaved ? 'bookmarkFilled' : 'bookmark'} onPress={() => save(look)} style={{ flex: 1 }} />
+                  {source === 'mine' ? (
+                    <Button label={isWorn ? t('style.wornLogged') : t('style.wornToday')} icon={isWorn ? 'check' : undefined} onPress={() => worn(look)} disabled={isWorn} style={{ flex: 1 }} />
+                  ) : null}
+                </View>
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </Screen>
+  );
+}

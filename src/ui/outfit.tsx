@@ -1,0 +1,110 @@
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
+import type { Garment, Reason, Slot } from '../core/types';
+import { getLang, t, tk } from '../i18n';
+import { GarmentImage } from './components';
+
+/** "navy blazer" — colour + type, from the user's own (editable) details. */
+export function describeGarment(g: Garment | undefined): string {
+  if (!g) return t('cat.unknown').toLowerCase();
+  const type = g.subcategory && SUBCATEGORY_BY_ID[g.subcategory] ? tk('sub', g.subcategory) : g.category ? tk('cat', g.category) : t('cat.unknown');
+  const color = g.primaryColor ? tk('color', g.primaryColor) : '';
+  const s = getLang() === 'ar' ? `${type} ${color}` : `${color} ${type}`;
+  return s.trim().toLowerCase();
+}
+
+function reasonText(r: Reason, byId: Map<string, Garment>): string {
+  const p = r.params;
+  const item = (id?: string) => describeGarment(id ? byId.get(id) : undefined);
+  switch (r.code) {
+    case 'neutralBase':
+      return t('reason.neutralBase', { neutral: item(p.neutral), accent: item(p.accent) });
+    case 'tonal':
+      return t('reason.tonal', { color: tk('color', p.color).toLowerCase() });
+    case 'complementary':
+    case 'analogous':
+      return t(`reason.${r.code}`, { a: item(p.a), b: item(p.b) });
+    case 'allNeutral':
+      return t('reason.allNeutral');
+    case 'singlePattern':
+    case 'dressLed':
+      return t(`reason.${r.code}`, { item: item(p.item) });
+    case 'layered':
+      return t('reason.layered', { item: item(p.item), weather: tk('weather', p.weather).toLowerCase() });
+    case 'weatherFit':
+      return t('reason.weatherFit', { weather: tk('weather', p.weather).toLowerCase() });
+    case 'occasionFit':
+      return t('reason.occasionFit', { occasion: tk('occasion', p.occasion).toLowerCase() });
+    case 'styleMatch':
+      return t('reason.styleMatch', { style: tk('style', p.style).toLowerCase() });
+    default:
+      return '';
+  }
+}
+
+/** One sentence built from the two strongest reasons. */
+export function reasonSentence(reasons: Reason[], closet: Garment[]): string {
+  const byId = new Map(closet.map((g) => [g.id, g]));
+  const top = [...reasons].sort((a, b) => b.weight - a.weight);
+  const parts: string[] = [];
+  for (const r of top) {
+    const s = reasonText(r, byId);
+    if (s && !parts.includes(s)) parts.push(s);
+    if (parts.length === 2) break;
+  }
+  if (!parts.length) return '';
+  const joined = parts.length === 2 ? t('reason.join', { a: parts[0], b: parts[1] }) : parts[0];
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
+}
+
+/**
+ * Collage of the user's actual photos: main pieces in a tall left column, layer/shoes/accessory on the right.
+ */
+export function Collage({
+  items,
+  closet,
+  onPressItem,
+  style,
+  renderBadge,
+}: {
+  items: Partial<Record<Slot, string>>;
+  closet: Garment[];
+  onPressItem?: (slot: Slot, id: string) => void;
+  style?: StyleProp<ViewStyle>;
+  renderBadge?: (slot: Slot, id: string) => React.ReactNode;
+}) {
+  const byId = new Map(closet.map((g) => [g.id, g]));
+  const left: Slot[] = items.dress ? ['dress'] : (['top', 'bottom'] as Slot[]).filter((s) => items[s]);
+  const right: Slot[] = (['outerwear', 'shoes', 'accessory'] as Slot[]).filter((s) => items[s]);
+  const tile = (slot: Slot, flex: number) => {
+    const id = items[slot]!;
+    const g = byId.get(id);
+    const label = `${tk('cat', slot)}: ${describeGarment(g)}`;
+    const img = <GarmentImage photo={g?.photo} style={{ flex: 1 }} label={label} />;
+    return (
+      <View key={slot} style={{ flex }}>
+        {onPressItem ? (
+          <Pressable style={{ flex: 1 }} onPress={() => onPressItem(slot, id)} accessibilityRole="button" accessibilityLabel={label}>
+            {img}
+          </Pressable>
+        ) : (
+          img
+        )}
+        {renderBadge ? <View style={s.badge}>{renderBadge(slot, id)}</View> : null}
+      </View>
+    );
+  };
+  return (
+    <View style={[s.wrap, style]}>
+      {left.length ? <View style={[s.col, { flex: right.length ? 1.45 : 1 }]}>{left.map((sl) => tile(sl, 1))}</View> : null}
+      {right.length ? <View style={[s.col, { flex: 1 }]}>{right.map((sl) => tile(sl, 1))}</View> : null}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { flexDirection: 'row', gap: 2, aspectRatio: 0.8 },
+  col: { gap: 2 },
+  badge: { position: 'absolute', top: 0, end: 0, flexDirection: 'row' },
+});
