@@ -23,6 +23,14 @@ module.exports = ({ config }) => {
       requestHeaders: { 'expo-channel-name': channel },
     },
     extra: { ...config.extra, eas: { ...config.extra?.eas, ...(projectId ? { projectId } : {}) } },
-    plugins: [...(config.plugins ?? []), 'expo-updates', './plugins/with-mlkit-dependencies'],
+    plugins: [...(config.plugins ?? []), 'expo-updates', './plugins/with-mlkit-dependencies',
+      [
+        './plugins/with-locale-defaults',
+        {
+          NSCameraUsageDescription: 'Sara uses the camera to photograph your clothes and, if you choose, a barcode or price tag. Photos stay on your device.',
+          NSPhotoLibraryUsageDescription: 'Sara lets you choose a photo of a piece of clothing from your library. Photos stay on your device.',
+        },
+      ],
+    ],
   };
 };

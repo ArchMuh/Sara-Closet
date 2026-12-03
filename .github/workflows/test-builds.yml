@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   ios-unsigned:
+    # The IPA is built on EAS (eas.json profile "ios-unsigned"); run this one by hand only.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 90
     steps:
