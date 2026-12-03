@@ -54,8 +54,8 @@ export default function CameraScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
       const pic = await cam.current.takePictureAsync({ quality: 0.92, skipProcessing: false });
       const existing = replace ? app.findGarment(replace) : undefined;
-      if (existing) await startReplacePhoto(existing, pic.uri);
-      else await startNewDraft(pic.uri);
+      if (existing) await startReplacePhoto(existing, pic.uri, app.settings);
+      else await startNewDraft(pic.uri, app.settings);
       router.replace('/add/photo');
     } catch {
       setError(t('camera.failed'));

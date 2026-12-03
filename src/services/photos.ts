@@ -13,13 +13,14 @@ import { SAMPLE_ASSETS } from '../sample/assets';
 
 const ROOT = 'sara';
 const CLOSET = `${ROOT}/closet`;
+const LOOKS = `${ROOT}/looks`;
 
 function dir(rel: string): Directory {
   return new Directory(Paths.document, rel);
 }
 
 export function ensureDirs() {
-  for (const rel of [ROOT, CLOSET]) {
+  for (const rel of [ROOT, CLOSET, LOOKS]) {
     const d = dir(rel);
     if (!d.exists) d.create({ intermediates: true, idempotent: true });
   }
@@ -27,6 +28,24 @@ export function ensureDirs() {
 
 export function itemDir(itemId: string): string {
   return `${CLOSET}/${itemId}`;
+}
+
+/** Stores a "see it on a model" photo for a saved look; returns its relative path. */
+export function importLookPhoto(outfitId: string, tmpUri: string): string {
+  ensureDirs();
+  const rel = `${LOOKS}/${outfitId}-${Date.now().toString(36)}.jpg`;
+  new File(tmpUri).copySync(new File(Paths.document, rel));
+  return rel;
+}
+
+export function deleteFile(rel: string | null | undefined) {
+  if (!rel) return;
+  try {
+    const f = new File(Paths.document, rel);
+    if (f.exists) f.delete();
+  } catch {
+    /* best-effort */
+  }
 }
 
 export function fileUri(rel: string): string {
@@ -84,6 +103,19 @@ export async function importCutout(itemId: string, tmpUri: string): Promise<stri
     /* temp file cleanup is best-effort */
   }
   return rel;
+}
+
+/** Stores an AI studio photo (from a temporary file) in the item's folder. */
+export async function importAiPhoto(itemId: string, tmpUri: string): Promise<{ path: string; width: number; height: number }> {
+  const rel = `${itemDir(itemId)}/ai-${stamp()}.jpg`;
+  new File(tmpUri).copySync(new File(Paths.document, rel));
+  try {
+    new File(tmpUri).delete();
+  } catch {
+    /* temp file cleanup is best-effort */
+  }
+  const ref = await ImageManipulator.manipulate(fileUri(rel)).renderAsync();
+  return { path: rel, width: ref.width, height: ref.height };
 }
 
 /**

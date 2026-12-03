@@ -1,0 +1,135 @@
+/**
+ * AI photos (opt-in, off by default): studio product shots and "see it on a model".
+ *
+ * Photos go only to the user's own Sara server (see /backend), which holds the Google Gemini API key and
+ * forwards the request. The app never holds the key. Images are downscaled before upload.
+ */
+import { File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as Network from 'expo-network';
+import { Image as RNImage } from 'react-native';
+
+import type { PhotoRef, Slot } from '../core/types';
+import { SAMPLE_ASSETS } from '../sample/assets';
+import { normalizeBaseUrl } from './lookup';
+import { fileExists, fileUri } from './photos';
+import { base64ToBytes } from './pixels';
+
+export interface AiSettings {
+  aiPhotos: boolean;
+  lookupUrl: string;
+  accessCode: string;
+}
+
+export type ModelPerson = 'woman' | 'man' | 'neutral';
+
+export class AiError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'off' | 'noServer' | 'offline' | 'locked' | 'billing' | 'failed',
+  ) {
+    super(message);
+  }
+}
+
+export function aiReady(s: AiSettings): boolean {
+  return s.aiPhotos && !!normalizeBaseUrl(s.lookupUrl);
+}
+
+/** Local URI for a photo reference (file or bundled sample illustration). */
+export function photoUri(ref: PhotoRef | null | undefined): string | null {
+  if (!ref) return null;
+  if (ref.kind === 'file') return fileExists(ref.path) ? fileUri(ref.path) : null;
+  const mod = SAMPLE_ASSETS[ref.key];
+  return mod ? (RNImage.resolveAssetSource(mod)?.uri ?? null) : null;
+}
+
+/** Downscales for upload. PNG keeps transparency (cut-outs, illustrations); photos go as JPEG. */
+async function encode(uri: string, maxEdge: number): Promise<{ mimeType: string; data: string }> {
+  const png = /\.png($|\?)/i.test(uri);
+  const ctx = ImageManipulator.manipulate(uri);
+  const ref = await ctx.renderAsync();
+  if (Math.max(ref.width, ref.height) > maxEdge) ctx.resize(ref.width >= ref.height ? { width: maxEdge } : { height: maxEdge });
+  const out = await (await ctx.renderAsync()).saveAsync({ format: png ? SaveFormat.PNG : SaveFormat.JPEG, compress: 0.82, base64: true });
+  if (!out.base64) throw new AiError('Could not read the photo', 'failed');
+  return { mimeType: png ? 'image/png' : 'image/jpeg', data: out.base64 };
+}
+
+function friendly(status: number, message: string): AiError {
+  if (status === 401) return new AiError('The access code is wrong. Check it in Settings.', 'locked');
+  if (/billing|quota|exceed|limit: 0|RESOURCE_EXHAUSTED|429/i.test(message)) {
+    return new AiError(`Google declined the request: ${message}. The free tier may not cover image generation; billing may need to be turned on in Google AI Studio.`, 'billing');
+  }
+  return new AiError(message || `HTTP ${status}`, 'failed');
+}
+
+async function post(s: AiSettings, path: string, body: unknown): Promise<{ mimeType: string; data: string }> {
+  if (!s.aiPhotos) throw new AiError('AI photos are off', 'off');
+  const base = normalizeBaseUrl(s.lookupUrl);
+  if (!base) throw new AiError('No Sara server is set in Settings', 'noServer');
+  try {
+    const st = await Network.getNetworkStateAsync();
+    if (st.isConnected === false || st.isInternetReachable === false) throw new AiError('You are offline', 'offline');
+  } catch (e) {
+    if (e instanceof AiError) throw e;
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 150000);
+  try {
+    const res = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(s.accessCode ? { 'x-sara-access': s.accessCode } : {}) },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    const json = (await res.json().catch(() => ({}))) as { image?: { mimeType?: unknown; data?: unknown }; error?: unknown };
+    if (!res.ok) throw friendly(res.status, typeof json.error === 'string' ? json.error.slice(0, 300) : '');
+    const img = json.image;
+    if (!img || typeof img.data !== 'string' || !/^image\/(png|jpeg|webp)$/.test(String(img.mimeType))) {
+      throw new AiError('The server returned no image', 'failed');
+    }
+    return { mimeType: String(img.mimeType), data: img.data };
+  } catch (e) {
+    if (e instanceof AiError) throw e;
+    if ((e as Error).name === 'AbortError') throw new AiError('Timed out. Try again.', 'failed');
+    throw new AiError((e as Error).message || 'Network error', 'failed');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Writes the returned image to a temporary JPEG and returns its URI. */
+async function saveTemp(img: { mimeType: string; data: string }, prefix: string): Promise<string> {
+  const ext = img.mimeType === 'image/png' ? 'png' : img.mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const tmp = new File(Paths.cache, `${prefix}-${Date.now().toString(36)}.${ext}`);
+  tmp.create({ overwrite: true });
+  tmp.writeSync(base64ToBytes(img.data));
+  // Normalise to JPEG: AI shots are opaque white-background images, and JPEG keeps them small.
+  const out = await (await ImageManipulator.manipulate(tmp.uri).renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
+  try {
+    tmp.delete();
+  } catch {
+    /* cache cleanup is best-effort */
+  }
+  return out.uri;
+}
+
+/** Studio product shot of one piece. Sends only that piece's photo (and an optional short label). */
+export async function aiStudioPhoto(s: AiSettings, sourceUri: string, label?: string | null): Promise<string> {
+  const image = await encode(sourceUri, 1024);
+  const out = await post(s, '/v1/studio', { image, label: label ?? undefined });
+  return saveTemp(out, 'ai-studio');
+}
+
+/** One model wearing every piece of a look: clothes, shoes, bag and accessories. */
+export async function aiTryOn(s: AiSettings, items: { slot: Slot; label: string; photo: PhotoRef | null | undefined }[], person: ModelPerson): Promise<string> {
+  const payload: { slot: Slot; label: string; image: { mimeType: string; data: string } }[] = [];
+  for (const it of items) {
+    const uri = photoUri(it.photo);
+    if (!uri) continue;
+    payload.push({ slot: it.slot, label: it.label, image: await encode(uri, items.length > 4 ? 640 : 768) });
+  }
+  if (!payload.length) throw new AiError('None of these pieces has a photo', 'failed');
+  const out = await post(s, '/v1/tryon', { items: payload, person });
+  return saveTemp(out, 'ai-tryon');
+}

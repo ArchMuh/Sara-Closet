@@ -35,6 +35,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="add/index" options={{ presentation: 'modal' }} />
           <Stack.Screen name="add/camera" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           <Stack.Screen name="add/scan" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="tryon" options={{ presentation: 'modal' }} />
         </Stack>
       ) : null}
       <SplashOverlay ready={fontsReady && app.ready} />

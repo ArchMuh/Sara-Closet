@@ -19,8 +19,14 @@ export interface Draft {
   /** Size of the cut-out (it is trimmed to the garment, so it differs from the original). 0 = unknown. */
   cutoutSize?: { width: number; height: number };
   useCutout: boolean;
-  /** Automatic studio cut-out started when a new photo comes in. */
+  /** Automatic studio photo started when a new photo comes in. */
   studio?: 'working' | 'failed' | null;
+  /** AI studio product shot (opt-in), and whether it is the chosen photo. */
+  aiPath?: string | null;
+  aiSize?: { width: number; height: number };
+  useAi?: boolean;
+  /** Why the AI studio photo failed, shown once. */
+  aiError?: string | null;
   crop: CropRect | null;
   displayPath: string | null;
   suggestions: GarmentSuggestions | null;

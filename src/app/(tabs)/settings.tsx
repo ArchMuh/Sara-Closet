@@ -16,6 +16,8 @@ export default function Settings() {
   const s = app.settings;
   const [urlDraft, setUrlDraft] = useState<string | null>(null);
   const url = urlDraft ?? s.lookupUrl;
+  const [codeDraft, setCodeDraft] = useState<string | null>(null);
+  const code = codeDraft ?? s.accessCode;
   const setUrl = setUrlDraft;
   const [testMsg, setTestMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [testing, setTesting] = useState(false);
@@ -124,11 +126,16 @@ export default function Settings() {
           <Txt variant="small" muted>
             {t('settings.lookupNote')}
           </Txt>
-          {s.lookupEnabled ? (
+          <Toggle label={t('settings.aiToggle')} value={s.aiPhotos} onValueChange={(v) => app.updateSetting('aiPhotos', v)} />
+          <Txt variant="small" muted>
+            {t('settings.aiNote')}
+          </Txt>
+          {s.lookupEnabled || s.aiPhotos ? (
             <>
+              {s.aiPhotos ? <Field label={t('settings.accessCode')} value={code} onChangeText={setCodeDraft} autoCapitalize="none" /> : null}
               <Field label={t('settings.lookupUrl')} value={url} onChangeText={setUrl} placeholder="https://" autoCapitalize="none" keyboardType="url" />
               <View style={{ flexDirection: 'row', gap: space.sm }}>
-                <Button label={t('common.save')} onPress={async () => { await app.updateSetting('lookupUrl', url.trim()); setUrlDraft(null); }} disabled={url.trim() === s.lookupUrl} style={{ flex: 1 }} />
+                <Button label={t('common.save')} onPress={async () => { await app.updateSetting('lookupUrl', url.trim()); await app.updateSetting('accessCode', code.trim()); setUrlDraft(null); setCodeDraft(null); }} disabled={url.trim() === s.lookupUrl && code.trim() === s.accessCode} style={{ flex: 1 }} />
                 <Button label={t('settings.test')} onPress={test} busy={testing} disabled={!normalizeBaseUrl(url)} style={{ flex: 1 }} />
               </View>
               {testMsg ? <Banner tone={testMsg.ok ? 'info' : 'error'} text={testMsg.text} /> : null}

@@ -69,7 +69,7 @@ export default function ItemDetail() {
           try {
             const uri = await pickPhotoFromLibrary();
             if (!uri) return;
-            await startReplacePhoto(g, uri);
+            await startReplacePhoto(g, uri, app.settings);
             router.push('/add/photo');
           } catch {
             Alert.alert(t('photo.importFailed'));

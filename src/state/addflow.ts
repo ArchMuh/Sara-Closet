@@ -5,13 +5,14 @@
 import { CONFIDENT, type GarmentSuggestions } from '../core/suggestions';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
 import type { Garment } from '../core/types';
-import { deleteItemFiles, fileExists, fileUri, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
+import { aiReady, aiStudioPhoto, type AiSettings } from '../services/ai';
+import { deleteItemFiles, fileExists, fileUri, importAiPhoto, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
 import { analyzeGarmentPhoto } from '../services/recognition';
 import { SaraVision } from '../../modules/sara-vision';
 import { emptyGarment, getDraft, newItemId, setDraft, updateDraft, updateDraftGarment, type Draft } from './draft';
 
 /** New piece from a camera/library URI. */
-export async function startNewDraft(sourceUri: string): Promise<Draft> {
+export async function startNewDraft(sourceUri: string, ai?: AiSettings): Promise<Draft> {
   const id = newItemId();
   const orig = await importOriginal(id, sourceUri);
   const d: Draft = {
@@ -29,7 +30,7 @@ export async function startNewDraft(sourceUri: string): Promise<Draft> {
     base: null,
   };
   setDraft(d);
-  autoStudio(d.id);
+  autoStudio(d.id, ai);
   return d;
 }
 
@@ -43,6 +44,8 @@ export function startEditDraft(g: Garment): Draft {
     originalSize: { width: 0, height: 0 },
     cutoutPath: g.cutoutPhoto?.kind === 'file' ? g.cutoutPhoto.path : null,
     useCutout: g.backgroundRemoved,
+    aiPath: g.aiPhoto?.kind === 'file' ? g.aiPhoto.path : null,
+    useAi: !!g.aiStudio && g.aiPhoto?.kind === 'file',
     crop: g.crop,
     displayPath: g.photo.kind === 'file' ? g.photo.path : null,
     suggestions: null,
@@ -55,7 +58,7 @@ export function startEditDraft(g: Garment): Draft {
 }
 
 /** Replace the photo of an existing piece; details are kept. */
-export async function startReplacePhoto(g: Garment, sourceUri: string): Promise<Draft> {
+export async function startReplacePhoto(g: Garment, sourceUri: string, ai?: AiSettings): Promise<Draft> {
   const orig = await importOriginal(g.id, sourceUri);
   const d: Draft = {
     id: g.id,
@@ -72,7 +75,7 @@ export async function startReplacePhoto(g: Garment, sourceUri: string): Promise<
     base: g,
   };
   setDraft(d);
-  autoStudio(d.id);
+  autoStudio(d.id, ai);
   return d;
 }
 
@@ -85,7 +88,7 @@ export async function makeCutout(): Promise<void> {
   const d = getDraft();
   if (!d) return;
   if (d.cutoutPath && fileExists(d.cutoutPath)) {
-    updateDraft({ useCutout: true });
+    updateDraft({ useCutout: true, useAi: false });
     return;
   }
   const tmp = await SaraVision.removeBackground(fileUri(d.originalPath));
@@ -97,30 +100,60 @@ export async function makeCutout(): Promise<void> {
     /* keep the untrimmed cut-out; it still works, just with more empty space */
   }
   if (getDraft()?.id !== d.id) return; // the user left this draft meanwhile
-  updateDraft({ cutoutPath: cut.path, cutoutSize: { width: cut.width, height: cut.height }, useCutout: true, crop: null });
+  updateDraft({ cutoutPath: cut.path, cutoutSize: { width: cut.width, height: cut.height }, useCutout: true, useAi: false, crop: null });
+}
+
+/** Makes the AI studio product shot of the current draft's original photo (opt-in). */
+export async function makeAiStudio(ai: AiSettings, label?: string | null): Promise<void> {
+  const d = getDraft();
+  if (!d) return;
+  if (d.aiPath && fileExists(d.aiPath)) {
+    updateDraft({ useAi: true, crop: null });
+    return;
+  }
+  const tmp = await aiStudioPhoto(ai, fileUri(d.originalPath), label);
+  const saved = await importAiPhoto(d.id, tmp);
+  if (getDraft()?.id !== d.id) return;
+  updateDraft({ aiPath: saved.path, aiSize: { width: saved.width, height: saved.height }, useAi: true, crop: null, aiError: null });
 }
 
 /**
- * Studio look by default: every new photo gets its background removed and is framed on white, like a
- * product shot. Runs on-device; if it fails or isn't supported, the original photo is used unchanged.
+ * Studio look by default. With AI photos on, the photo becomes an AI product shot; otherwise (or if that
+ * fails) its background is removed on-device and it is framed on white. Failing both, the original is used.
  */
-function autoStudio(id: string) {
-  if (!SaraVision.capabilities().backgroundRemoval) return;
+function autoStudio(id: string, ai?: AiSettings) {
+  const useAi = !!ai && aiReady(ai);
+  const onDevice = SaraVision.capabilities().backgroundRemoval;
+  if (!useAi && !onDevice) return;
   updateDraft({ studio: 'working' });
-  makeCutout()
-    .then(() => {
-      if (getDraft()?.id === id) updateDraft({ studio: null });
-    })
-    .catch(() => {
-      if (getDraft()?.id === id) updateDraft({ studio: 'failed', useCutout: false });
-    });
+  const same = () => getDraft()?.id === id;
+  (async () => {
+    let aiError: string | null = null;
+    if (useAi) {
+      try {
+        await makeAiStudio(ai!);
+        if (same()) updateDraft({ studio: null });
+        return;
+      } catch (e) {
+        aiError = (e as Error).message || 'unknown error';
+      }
+    }
+    try {
+      if (!onDevice) throw new Error('unavailable');
+      await makeCutout();
+      if (same()) updateDraft({ studio: null, aiError, useAi: false });
+    } catch {
+      if (same()) updateDraft({ studio: 'failed', useCutout: false, useAi: false, aiError });
+    }
+  })();
 }
 
 /** Renders the display image from the current crop/cut-out choice. */
 export async function commitPhoto(): Promise<void> {
   const d = getDraft();
   if (!d) return;
-  const source = d.useCutout && d.cutoutPath ? d.cutoutPath : d.originalPath;
+  const ai = !!d.useAi && !!d.aiPath;
+  const source = ai ? d.aiPath! : d.useCutout && d.cutoutPath ? d.cutoutPath : d.originalPath;
   const display = await renderDisplay(d.id, source, d.crop);
   updateDraft({ displayPath: display });
   updateDraftGarment({
@@ -128,7 +161,9 @@ export async function commitPhoto(): Promise<void> {
     originalPhoto: { kind: 'file', path: d.originalPath },
     cutoutPhoto: d.cutoutPath ? { kind: 'file', path: d.cutoutPath } : null,
     crop: d.crop,
-    backgroundRemoved: d.useCutout && !!d.cutoutPath,
+    backgroundRemoved: !ai && d.useCutout && !!d.cutoutPath,
+    aiPhoto: d.aiPath ? { kind: 'file', path: d.aiPath } : null,
+    aiStudio: ai,
   });
 }
 
@@ -184,7 +219,7 @@ export function finalizeDraft(): Garment | null {
 }
 
 export function cleanupAfterSave(g: Garment) {
-  const keep = [g.photo, g.originalPhoto, g.cutoutPhoto].map((p) => (p && p.kind === 'file' ? p.path : null));
+  const keep = [g.photo, g.originalPhoto, g.cutoutPhoto, g.aiPhoto].map((p) => (p && p.kind === 'file' ? p.path : null));
   try {
     pruneItemFiles(g.id, keep);
   } catch {

@@ -14,13 +14,22 @@ export interface SavedOutfit {
   weather: WeatherBand | null;
   createdAt: string;
   wornDates: string[];
+  /** "See it on a model" photo (relative path), if one was made and kept. */
+  modelPhoto?: string | null;
 }
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
   language: 'system' | 'en' | 'ar';
   lookupEnabled: boolean;
+  /** The user's own Sara server (lookup extras and AI photos). */
   lookupUrl: string;
+  /** Opt-in: send piece photos to the Sara server for AI studio shots and try-on. */
+  aiPhotos: boolean;
+  /** Passphrase the Sara server may require for AI photos (SARA_ACCESS_CODE). */
+  accessCode: string;
+  /** Who wears the looks in "See it on a model". */
+  modelPerson: 'woman' | 'man' | 'neutral';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +37,9 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'system',
   lookupEnabled: true, // free barcode database; only the barcode number is sent, and only when the user taps Look up
   lookupUrl: process.env.EXPO_PUBLIC_LOOKUP_URL ?? '',
+  aiPhotos: false,
+  accessCode: '',
+  modelPerson: 'woman',
 };
 
 const SCHEMA_VERSION = 1;

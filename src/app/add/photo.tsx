@@ -5,11 +5,12 @@ import { Image as RNImage, PanResponder, View, type LayoutChangeEvent } from 're
 
 import type { CropRect } from '@/core/types';
 import { t } from '@/i18n';
+import { aiReady } from '@/services/ai';
 import { fileUri } from '@/services/photos';
 import { recognitionCapabilities } from '@/services/recognition';
-import { abandonDraft, analyzeDraft, commitPhoto, makeCutout } from '@/state/addflow';
+import { abandonDraft, analyzeDraft, commitPhoto, makeAiStudio, makeCutout } from '@/state/addflow';
 import { updateDraft, useDraft } from '@/state/draft';
-import { useColors } from '@/state/app';
+import { useApp } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Header, Loading, Screen, Txt } from '@/ui/components';
 import { space } from '@/ui/theme';
 
@@ -20,7 +21,8 @@ const HANDLE = 44;
 type Corner = 'tl' | 'tr' | 'bl' | 'br';
 
 export default function AdjustPhoto() {
-  const c = useColors();
+  const app = useApp();
+  const c = app.colors;
   const draft = useDraft();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [fetchedSize, setFetchedSize] = useState<{ path: string; width: number; height: number } | null>(null);
@@ -32,10 +34,12 @@ export default function AdjustPhoto() {
   const caps = recognitionCapabilities();
   const cropRef = useRef(crop);
 
-  const sourcePath = draft ? (draft.useCutout && draft.cutoutPath ? draft.cutoutPath : draft.originalPath) : null;
+  const showAi = !!draft?.useAi && !!draft.aiPath;
+  const showCut = !showAi && !!draft?.useCutout && !!draft.cutoutPath;
+  const sourcePath = draft ? (showAi ? draft.aiPath! : showCut ? draft.cutoutPath! : draft.originalPath) : null;
 
   // Size of the image being shown: the original, or the cut-out (trimmed to the garment, so it differs).
-  const knownSize = draft ? (draft.useCutout && draft.cutoutPath ? draft.cutoutSize : draft.originalSize) : undefined;
+  const knownSize = draft ? (showAi ? draft.aiSize : showCut ? draft.cutoutSize : draft.originalSize) : undefined;
   const hasKnown = !!knownSize && knownSize.width > 0;
   const size = hasKnown ? knownSize : fetchedSize && fetchedSize.path === sourcePath ? fetchedSize : null;
   useEffect(() => {
@@ -111,7 +115,7 @@ export default function AdjustPhoto() {
     setCutError(null);
     setCrop(FULL); // crop fractions belong to one image; the cut-out has a different frame
     if (!on) {
-      updateDraft({ useCutout: false });
+      updateDraft({ useCutout: false, useAi: false });
       return;
     }
     setCutting(true);
@@ -119,6 +123,19 @@ export default function AdjustPhoto() {
       await makeCutout();
     } catch (e) {
       setCutError(t('photo.cutoutFailed', { reason: (e as Error).message || '—' }));
+    } finally {
+      setCutting(false);
+    }
+  };
+
+  const chooseAi = async () => {
+    setCutError(null);
+    setCrop(FULL);
+    setCutting(true);
+    try {
+      await makeAiStudio(app.settings);
+    } catch (e) {
+      setCutError(t('photo.aiFailed', { reason: (e as Error).message || '—' }));
     } finally {
       setCutting(false);
     }
@@ -186,8 +203,9 @@ export default function AdjustPhoto() {
           {t('photo.dragHint')}
         </Txt>
         <ChipRow>
-          <Chip label={t('photo.original')} selected={!draft.useCutout} onPress={() => toggleCutout(false)} />
-          {caps.backgroundRemoval ? <Chip label={t('photo.cutout')} selected={draft.useCutout} onPress={() => toggleCutout(true)} /> : null}
+          <Chip label={t('photo.original')} selected={!showAi && !showCut} onPress={() => toggleCutout(false)} />
+          {caps.backgroundRemoval ? <Chip label={t('photo.cutout')} selected={showCut} onPress={() => toggleCutout(true)} /> : null}
+          {aiReady(app.settings) ? <Chip label={t('photo.aiStudio')} selected={showAi} onPress={chooseAi} /> : null}
           <Chip label={t('photo.resetCrop')} selected={false} onPress={() => setCrop(FULL)} />
         </ChipRow>
         {!caps.backgroundRemoval ? (
@@ -196,7 +214,8 @@ export default function AdjustPhoto() {
           </Txt>
         ) : null}
         {cutError ? <Banner tone="warn" text={cutError} /> : null}
-        {draft.studio === 'failed' && !draft.useCutout && !cutError ? <Banner text={t('photo.studioFailed')} /> : null}
+        {draft.aiError && !showAi && !cutError ? <Banner tone="warn" text={t('photo.aiFailed', { reason: draft.aiError })} /> : null}
+        {draft.studio === 'failed' && !showCut && !showAi && !cutError ? <Banner text={t('photo.studioFailed')} /> : null}
         {saveError ? <Banner tone="error" text={t('review.saveFailed', { reason: saveError })} /> : null}
         <Button label={t('common.continue')} variant="primary" onPress={next} busy={saving} disabled={working} />
       </View>

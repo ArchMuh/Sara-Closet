@@ -100,6 +100,7 @@ export function TodayLooks() {
                 <Button label={saved[look.key] ? t('style.saved') : t('style.saveLook')} icon={saved[look.key] ? 'bookmarkFilled' : 'bookmark'} onPress={() => save(look, false)} disabled={!!saved[look.key]} style={{ flex: 1 }} />
                 <Button label={worn[look.key] ? t('style.wornLogged') : t('style.wornToday')} icon={worn[look.key] ? 'check' : undefined} onPress={() => save(look, true)} disabled={!!worn[look.key]} style={{ flex: 1 }} />
               </View>
+              <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source: 'mine' } })} />
             </View>
           );
         })}

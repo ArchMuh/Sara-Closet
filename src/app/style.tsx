@@ -260,6 +260,7 @@ export default function StyleScreen() {
                     <Button label={isWorn ? t('style.wornLogged') : t('style.wornToday')} icon={isWorn ? 'check' : undefined} onPress={() => worn(look)} disabled={isWorn} style={{ flex: 1 }} />
                   ) : null}
                 </View>
+                <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source } })} />
               </View>
             </View>
           );

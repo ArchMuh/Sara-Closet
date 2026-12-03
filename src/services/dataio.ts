@@ -40,6 +40,7 @@ export async function exportAllData(): Promise<void> {
         photo: await photoField(g.photo),
         originalPhoto: await photoField(g.originalPhoto),
         cutoutPhoto: await photoField(g.cutoutPhoto),
+        aiPhoto: await photoField(g.aiPhoto ?? null),
       },
     };
     file.writeSync(`${i ? ',' : ''}${JSON.stringify(entry)}`, { append: true });

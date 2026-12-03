@@ -7,7 +7,7 @@ import { applyDirection, resolveLang, setLang, type Lang } from '../i18n';
 import { SAMPLE_GARMENTS } from '../sample/wardrobe';
 import { deleteAllData } from '../services/dataio';
 import * as db from '../services/db';
-import { deleteItemFiles, ensureDirs, removeOrphans } from '../services/photos';
+import { deleteFile, deleteItemFiles, ensureDirs, removeOrphans } from '../services/photos';
 import { palettes, type Palette } from '../ui/theme';
 import { activeDraftId } from './draft';
 
@@ -51,6 +51,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     garmentsRef.current = garments;
   }, [garments]);
+  const outfitsRef = useRef(outfits);
+  useEffect(() => {
+    outfitsRef.current = outfits;
+  }, [outfits]);
 
   const lang = resolveLang(settings.language);
   setLang(lang);
@@ -121,6 +125,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const removeOutfit = useCallback(async (id: string) => {
     await db.deleteOutfit(id);
+    deleteFile(outfitsRef.current.find((x) => x.id === id)?.modelPhoto);
     setOutfits((prev) => prev.filter((x) => x.id !== id));
   }, []);
 

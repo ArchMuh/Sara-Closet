@@ -74,6 +74,10 @@ export interface Garment {
   /** Normalised crop rect (0..1) applied to originalPhoto/cutoutPhoto to make `photo`. */
   crop: CropRect | null;
   backgroundRemoved: boolean;
+  /** AI studio product shot (opt-in; made by the user's Sara server with Google Gemini). */
+  aiPhoto?: PhotoRef | null;
+  /** True when `photo` was made from aiPhoto. */
+  aiStudio?: boolean;
   timesWorn: number;
   lastWornAt: string | null;
   createdAt: string;

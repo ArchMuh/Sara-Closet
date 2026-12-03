@@ -6,6 +6,9 @@ import type { Slot } from '@/core/types';
 import { getLang, t, tk } from '@/i18n';
 import { useApp } from '@/state/app';
 import { Banner, Button, Header, IconButton, Screen, Txt } from '@/ui/components';
+import { Image } from 'expo-image';
+
+import { fileExists, fileUri } from '@/services/photos';
 import { Collage, reasonSentence } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
@@ -48,6 +51,9 @@ export default function LookDetail() {
     <Screen>
       <Header title={look.occasion ? tk('occasion', look.occasion) : t('style.look')} onBack={() => router.back()} right={<IconButton name="trash" label={t('common.delete')} onPress={remove} />} />
       <ScrollView contentContainerStyle={{ paddingBottom: space.xxl, gap: space.md }}>
+        {look.modelPhoto && fileExists(look.modelPhoto) ? (
+          <Image source={{ uri: fileUri(look.modelPhoto) }} style={{ width: '100%', aspectRatio: 2 / 3, backgroundColor: app.colors.photoBg }} contentFit="contain" accessibilityLabel={t('tryon.title')} />
+        ) : null}
         <Collage items={present} closet={closet} onPressItem={(_, gid) => router.push(`/item/${gid}`)} />
         <View style={{ paddingHorizontal: space.md, gap: space.md }}>
           {missing ? <Banner tone="warn" text={t('outfits.missingPieces', { n: missing })} /> : null}
@@ -56,6 +62,7 @@ export default function LookDetail() {
             {t('outfits.savedOn', { date: new Date(look.createdAt).toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined) })}
             {look.wornDates.length ? ` · ${t('outfits.wornCount', { n: look.wornDates.length })}` : ''}
           </Txt>
+          <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { outfit: look.id, source: look.source } })} />
           {look.source === 'mine' ? (
             <Button
               label={t('style.wornToday')}
