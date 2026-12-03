@@ -1,8 +1,7 @@
 name: Test builds (unsigned IPA + APK)
 
+# Manual only (Actions → Test builds → Run workflow). The IPA is built on EAS.
 on:
-  push:
-    branches: ['claude/**']
   workflow_dispatch:
 
 env:
