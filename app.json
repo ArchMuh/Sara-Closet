@@ -86,6 +86,10 @@
         }
       }
     },
-    "owner": "hair.lab.cairo"
+    "owner": "hair.lab.cairo",
+    "platforms": [
+      "ios",
+      "android"
+    ]
   }
 }
