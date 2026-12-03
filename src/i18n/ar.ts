@@ -3,6 +3,11 @@ import type { StringKey } from './en';
 /** Arabic. Missing keys fall back to English. */
 export const ar: Partial<Record<StringKey, string>> = {
   'tab.today': 'اليوم',
+  'settings.updates': 'تحديثات التطبيق',
+  'settings.updatesCheck': 'التحقق من التحديثات',
+  'settings.updatesNone': 'لديك أحدث إصدار.',
+  'settings.updatesReady': 'تم تنزيل التحديث. أعد التشغيل لتطبيقه.',
+  'settings.updatesRestart': 'إعادة التشغيل الآن',
   'tab.closet': 'خزانتي',
   'tab.add': 'إضافة قطعة',
   'tab.outfits': 'الإطلالات',

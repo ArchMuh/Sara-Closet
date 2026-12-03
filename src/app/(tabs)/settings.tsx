@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
@@ -21,6 +22,22 @@ export default function Settings() {
   const [exporting, setExporting] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const caps = recognitionCapabilities();
+  const [upd, setUpd] = useState<{ busy: boolean; msg: string | null; ready: boolean }>({ busy: false, msg: null, ready: false });
+
+  const checkUpdates = async () => {
+    setUpd({ busy: true, msg: null, ready: false });
+    try {
+      const r = await Updates.checkForUpdateAsync();
+      if (!r.isAvailable) {
+        setUpd({ busy: false, msg: t('settings.updatesNone'), ready: false });
+        return;
+      }
+      await Updates.fetchUpdateAsync();
+      setUpd({ busy: false, msg: t('settings.updatesReady'), ready: true });
+    } catch (e) {
+      setUpd({ busy: false, msg: t('settings.updatesFailed', { reason: (e as Error).message }), ready: false });
+    }
+  };
 
   const host = (() => {
     const b = normalizeBaseUrl(s.lookupUrl);
@@ -130,7 +147,32 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={6} label={t('settings.about')} />
+          <Numbered n={6} label={t('settings.updates')} />
+          {Updates.isEnabled ? (
+            <>
+              <Txt variant="small" muted>
+                {t('settings.updatesCurrent', {
+                  which: Updates.isEmbeddedLaunch || !Updates.createdAt ? t('settings.updatesBuiltIn') : Updates.createdAt.toLocaleString(),
+                })}
+                {Updates.channel ? ` · ${Updates.channel}` : ''}
+              </Txt>
+              {upd.ready ? (
+                <Button label={t('settings.updatesRestart')} variant="primary" onPress={() => Updates.reloadAsync().catch(() => undefined)} />
+              ) : (
+                <Button label={upd.busy ? t('settings.updatesChecking') : t('settings.updatesCheck')} icon="refresh" onPress={checkUpdates} busy={upd.busy} />
+              )}
+              {upd.msg ? <Banner text={upd.msg} /> : null}
+            </>
+          ) : (
+            <Txt variant="small" muted>
+              {t('settings.updatesOff')}
+            </Txt>
+          )}
+        </View>
+        <Hairline />
+
+        <View style={{ gap: space.sm }}>
+          <Numbered n={7} label={t('settings.about')} />
           <Txt variant="small" muted>
             {t('settings.version', { v: Constants.expoConfig?.version ?? '1.0.0' })}
           </Txt>

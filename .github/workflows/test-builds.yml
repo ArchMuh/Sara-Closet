@@ -5,6 +5,12 @@ on:
     branches: ['claude/**']
   workflow_dispatch:
 
+env:
+  # Set this repository variable (Settings → Secrets and variables → Actions → Variables) to your
+  # Expo project ID to turn on over-the-air updates in these builds. Not a secret.
+  EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+  UPDATES_CHANNEL: preview
+
 concurrency:
   group: test-builds-${{ github.ref }}
   cancel-in-progress: true

@@ -137,6 +137,30 @@ After the upload, Apple processes the build (usually 10–30 minutes). Then, in 
 
 ---
 
+## Over-the-air (OTA) updates: change the app without rebuilding
+
+The app includes `expo-updates`. Builds check for an update **on every launch**, download it in the background and apply it on the next launch. Settings → *App updates* also has **Check for updates** and **Restart now**. This works for EAS builds and for the unsigned CI IPA/APK you sign yourself.
+
+**One-time setup:**
+
+```powershell
+npx eas-cli@latest login
+npx eas-cli@latest init            # writes expo.extra.eas.projectId into app.json; commit it
+```
+
+If you prefer, put the project ID in the GitHub repository variable `EAS_PROJECT_ID` instead (Settings → Secrets and variables → Actions → Variables). Then make **one new build**: builds made before the project ID existed can't receive updates.
+
+**Ship an update (no new build):**
+
+```powershell
+npx eas-cli@latest update --channel preview --message "what changed"
+```
+
+- The CI IPA/APK and `--profile preview` builds listen on the `preview` channel; `--profile production` builds listen on `production`.
+- OTA updates can change JavaScript, screens, styling, strings and images.
+- They **cannot** change native code: new native packages, `app.json` plugins or permissions, icon/splash, or `modules/sara-vision`. For those, bump `version` in `app.json` and make a new build. Updates only reach builds with the same `version` (`runtimeVersion` policy `appVersion`).
+- App Store rules allow OTA bug fixes and improvements, but not changes to the app's core purpose.
+
 ## Optional product lookup server
 
 The app never contains provider keys. Run the proxy anywhere Node 20+ runs: Render, Fly.io, Railway, a VPS, or Cloud Run.
