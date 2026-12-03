@@ -5,7 +5,7 @@
 import { CONFIDENT, type GarmentSuggestions } from '../core/suggestions';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
 import type { Garment } from '../core/types';
-import { deleteItemFiles, fileExists, fileUri, importCutout, importOriginal, pruneItemFiles, renderDisplay } from '../services/photos';
+import { deleteItemFiles, fileExists, fileUri, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
 import { analyzeGarmentPhoto } from '../services/recognition';
 import { SaraVision } from '../../modules/sara-vision';
 import { emptyGarment, getDraft, newItemId, setDraft, updateDraft, updateDraftGarment, type Draft } from './draft';
@@ -29,6 +29,7 @@ export async function startNewDraft(sourceUri: string): Promise<Draft> {
     base: null,
   };
   setDraft(d);
+  autoStudio(d.id);
   return d;
 }
 
@@ -71,6 +72,7 @@ export async function startReplacePhoto(g: Garment, sourceUri: string): Promise<
     base: g,
   };
   setDraft(d);
+  autoStudio(d.id);
   return d;
 }
 
@@ -88,7 +90,30 @@ export async function makeCutout(): Promise<void> {
   }
   const tmp = await SaraVision.removeBackground(fileUri(d.originalPath));
   const rel = await importCutout(d.id, tmp);
-  updateDraft({ cutoutPath: rel, useCutout: true });
+  let cut = { path: rel, width: 0, height: 0 };
+  try {
+    cut = await trimToSubject(d.id, rel);
+  } catch {
+    /* keep the untrimmed cut-out; it still works, just with more empty space */
+  }
+  if (getDraft()?.id !== d.id) return; // the user left this draft meanwhile
+  updateDraft({ cutoutPath: cut.path, cutoutSize: { width: cut.width, height: cut.height }, useCutout: true, crop: null });
+}
+
+/**
+ * Studio look by default: every new photo gets its background removed and is framed on white, like a
+ * product shot. Runs on-device; if it fails or isn't supported, the original photo is used unchanged.
+ */
+function autoStudio(id: string) {
+  if (!SaraVision.capabilities().backgroundRemoval) return;
+  updateDraft({ studio: 'working' });
+  makeCutout()
+    .then(() => {
+      if (getDraft()?.id === id) updateDraft({ studio: null });
+    })
+    .catch(() => {
+      if (getDraft()?.id === id) updateDraft({ studio: 'failed', useCutout: false });
+    });
 }
 
 /** Renders the display image from the current crop/cut-out choice. */

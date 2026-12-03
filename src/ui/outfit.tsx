@@ -81,7 +81,7 @@ export function Collage({
     const id = items[slot]!;
     const g = byId.get(id);
     const label = `${tk('cat', slot)}: ${describeGarment(g)}`;
-    const img = <GarmentImage photo={g?.photo} style={{ flex: 1 }} label={label} />;
+    const img = <GarmentImage photo={g?.photo} inset={0.08} style={{ flex: 1 }} label={label} />;
     return (
       <View key={slot} style={{ flex }}>
         {onPressItem ? (

@@ -34,18 +34,20 @@ export default function AdjustPhoto() {
 
   const sourcePath = draft ? (draft.useCutout && draft.cutoutPath ? draft.cutoutPath : draft.originalPath) : null;
 
-  const originalPath = draft?.originalPath;
-  const knownSize = draft && draft.originalSize.width > 0 ? draft.originalSize : null;
-  const size = knownSize ?? (fetchedSize && fetchedSize.path === originalPath ? fetchedSize : null);
+  // Size of the image being shown: the original, or the cut-out (trimmed to the garment, so it differs).
+  const knownSize = draft ? (draft.useCutout && draft.cutoutPath ? draft.cutoutSize : draft.originalSize) : undefined;
+  const hasKnown = !!knownSize && knownSize.width > 0;
+  const size = hasKnown ? knownSize : fetchedSize && fetchedSize.path === sourcePath ? fetchedSize : null;
   useEffect(() => {
-    // Editing an existing piece: the stored original's dimensions aren't in the record, so read them.
-    if (!originalPath || knownSize) return;
+    // Editing an existing piece: stored image dimensions aren't in the record, so read them.
+    if (!sourcePath || hasKnown) return;
     RNImage.getSize(
-      fileUri(originalPath),
-      (width, height) => setFetchedSize({ path: originalPath, width, height }),
-      () => setFetchedSize({ path: originalPath, width: 3, height: 4 }),
+      fileUri(sourcePath),
+      (width, height) => setFetchedSize({ path: sourcePath, width, height }),
+      () => setFetchedSize({ path: sourcePath, width: 3, height: 4 }),
     );
-  }, [originalPath, knownSize]);
+  }, [sourcePath, hasKnown]);
+  const working = cutting || draft?.studio === 'working';
 
   // Displayed image rect inside the box (contain).
   const rect = useMemo(() => {
@@ -107,6 +109,7 @@ export default function AdjustPhoto() {
 
   const toggleCutout = async (on: boolean) => {
     setCutError(null);
+    setCrop(FULL); // crop fractions belong to one image; the cut-out has a different frame
     if (!on) {
       updateDraft({ useCutout: false });
       return;
@@ -158,7 +161,7 @@ export default function AdjustPhoto() {
         {sourcePath && rect ? (
           <Image source={{ uri: fileUri(sourcePath) }} style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.w, height: rect.h }} contentFit="fill" />
         ) : null}
-        {cr && rect ? (
+        {cr && rect && !working ? (
           <>
             {/* dim outside the crop */}
             <View pointerEvents="none" style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.w, height: cr.top - rect.top, backgroundColor: 'rgba(0,0,0,0.45)' }} />
@@ -172,7 +175,7 @@ export default function AdjustPhoto() {
             {corner('br', { left: cr.left + cr.width - HANDLE / 2, top: cr.top + cr.height - HANDLE / 2 })}
           </>
         ) : null}
-        {cutting ? (
+        {working ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.bg }}>
             <Loading label={t('photo.working')} />
           </View>
@@ -193,8 +196,9 @@ export default function AdjustPhoto() {
           </Txt>
         ) : null}
         {cutError ? <Banner tone="warn" text={cutError} /> : null}
+        {draft.studio === 'failed' && !draft.useCutout && !cutError ? <Banner text={t('photo.studioFailed')} /> : null}
         {saveError ? <Banner tone="error" text={t('review.saveFailed', { reason: saveError })} /> : null}
-        <Button label={t('common.continue')} variant="primary" onPress={next} busy={saving} disabled={cutting} />
+        <Button label={t('common.continue')} variant="primary" onPress={next} busy={saving} disabled={working} />
       </View>
     </Screen>
   );

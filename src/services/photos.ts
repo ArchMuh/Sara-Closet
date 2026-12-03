@@ -6,7 +6,9 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
+import { alphaBounds, padBounds } from '../core/bounds';
 import type { CropRect, PhotoRef } from '../core/types';
+import { readPixels } from './pixels';
 import { SAMPLE_ASSETS } from '../sample/assets';
 
 const ROOT = 'sara';
@@ -82,6 +84,35 @@ export async function importCutout(itemId: string, tmpUri: string): Promise<stri
     /* temp file cleanup is best-effort */
   }
   return rel;
+}
+
+/**
+ * Crops a transparent cut-out to the garment plus a small margin, so it sits centred in a product tile
+ * instead of floating somewhere in the original frame. Returns the (possibly new) path and its size.
+ */
+export async function trimToSubject(itemId: string, rel: string): Promise<{ path: string; width: number; height: number }> {
+  const ctx = ImageManipulator.manipulate(fileUri(rel));
+  const full = await ctx.renderAsync();
+  const W = full.width;
+  const H = full.height;
+  const bounds = alphaBounds(await readPixels(fileUri(rel), 256));
+  if (!bounds) throw new Error('No garment was found in the cut-out.');
+  const p = padBounds(bounds, 0.03);
+  const originX = Math.floor(p.x * W);
+  const originY = Math.floor(p.y * H);
+  const width = Math.min(W - originX, Math.ceil(p.width * W));
+  const height = Math.min(H - originY, Math.ceil(p.height * H));
+  if (width * height > W * H * 0.94 || width < 16 || height < 16) return { path: rel, width: W, height: H };
+  ctx.crop({ originX, originY, width, height });
+  const out = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.PNG });
+  const next = `${itemDir(itemId)}/cutout-${stamp()}.png`;
+  new File(out.uri).copySync(new File(Paths.document, next));
+  try {
+    new File(Paths.document, rel).delete();
+  } catch {
+    /* the untrimmed cut-out is pruned later anyway */
+  }
+  return { path: next, width, height };
 }
 
 /** Renders the display image (crop applied) from the original or the cut-out. */

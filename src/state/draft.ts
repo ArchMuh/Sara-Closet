@@ -16,7 +16,11 @@ export interface Draft {
   originalPath: string;
   originalSize: { width: number; height: number };
   cutoutPath: string | null;
+  /** Size of the cut-out (it is trimmed to the garment, so it differs from the original). 0 = unknown. */
+  cutoutSize?: { width: number; height: number };
   useCutout: boolean;
+  /** Automatic studio cut-out started when a new photo comes in. */
+  studio?: 'working' | 'failed' | null;
   crop: CropRect | null;
   displayPath: string | null;
   suggestions: GarmentSuggestions | null;

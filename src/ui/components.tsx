@@ -309,11 +309,16 @@ export function GarmentImage({
 }) {
   const c = useColors();
   const src = photoSource(photo);
-  const pad = `${Math.round(inset * 100)}%` as const;
+  // Transparent studio cut-outs (and the illustrated samples) get product-shot framing: white space
+  // around the garment and a soft contact shadow. Ordinary photos fill the tile as they are.
+  const studio = photo?.kind === 'asset' || (photo?.kind === 'file' && photo.path.endsWith('.png'));
+  const pad = `${Math.round((studio ? inset : 0) * 100)}%` as const;
   return (
     <View style={[{ backgroundColor: c.photoBg, overflow: 'hidden' }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? 'image' : undefined}>
       {src ? (
-        <Image source={src} style={inset ? { position: 'absolute', top: pad, bottom: pad, left: pad, right: pad } : StyleSheet.absoluteFill} contentFit={fit} transition={120} />
+        <View style={[{ position: 'absolute', top: pad, bottom: pad, left: pad, right: pad }, studio ? styles.studioShadow : null]}>
+          <Image source={src} style={StyleSheet.absoluteFill} contentFit={fit} transition={120} />
+        </View>
       ) : (
         <View style={styles.missing}>
           <Icon name="hanger" color="#9A9A9A" size={26} />
@@ -398,6 +403,8 @@ export function SampleTag() {
 }
 
 export const styles = StyleSheet.create({
+  // iOS draws this shadow from the image's alpha (the view has no background), so it hugs the garment.
+  studioShadow: { shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 9, shadowOffset: { width: 0, height: 7 } },
   header: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm },
   headerSide: { width: 96, flexDirection: 'row', alignItems: 'center' },
   iconBtn: { minWidth: HIT, minHeight: HIT, alignItems: 'center', justifyContent: 'center' },

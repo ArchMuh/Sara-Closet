@@ -83,7 +83,7 @@ export default function ItemDetail() {
     <Screen>
       <Header title={g.category ? tk('cat', g.category) : t('cat.unknown')} onBack={() => router.back()} right={mine ? <IconButton name="trash" label={t('item.delete')} onPress={remove} /> : null} />
       <ScrollView contentContainerStyle={{ paddingBottom: space.xxl }}>
-        <GarmentImage photo={g.photo} style={{ width: '100%', aspectRatio: 0.8 }} label={describeGarment(g)} />
+        <GarmentImage photo={g.photo} inset={0.1} style={{ width: '100%', aspectRatio: 1 / 1.25 }} label={describeGarment(g)} />
         <View style={{ padding: space.md, gap: space.md }}>
           {saved ? <Banner text={t('item.saved')} /> : null}
           {photoMissing && mine ? <Banner tone="warn" text={t('item.photoMissing')} action={{ label: t('item.retakePhoto'), onPress: replace }} /> : null}

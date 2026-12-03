@@ -116,10 +116,11 @@ export const en = {
 
   'photo.title': 'Adjust photo',
   'photo.crop': 'Crop',
-  'photo.cutout': 'Remove background',
+  'photo.cutout': 'Studio',
   'photo.original': 'Original',
   'photo.resetCrop': 'Reset crop',
-  'photo.working': 'Removing background...',
+  'photo.working': 'Making a studio photo...',
+  'photo.studioFailed': "Couldn't make a studio photo from this one, so the original is used. A plain background and good light help.",
   'photo.cutoutUnavailable': "Background removal isn't available on this device. You can still crop and save.",
   'photo.cutoutFailed': "Couldn't remove the background: {reason}. Your original photo is kept.",
   'photo.dragHint': 'Drag the corners to crop. Your original is always kept.',

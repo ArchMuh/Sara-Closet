@@ -128,7 +128,7 @@ export default function Review() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ padding: space.md, gap: space.lg, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: 'row', gap: space.md }}>
-            <GarmentImage photo={g.photo} style={{ width: 120, height: 150 }} />
+            <GarmentImage photo={g.photo} inset={0.1} style={{ width: 120, height: 180 }} />
             <View style={{ flex: 1, gap: space.sm, justifyContent: 'space-between' }}>
               {draft.analyzing ? (
                 <Loading label={t('review.analyzing')} style={{ justifyContent: 'flex-start', padding: 0 }} />
