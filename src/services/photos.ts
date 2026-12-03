@@ -1,0 +1,166 @@
+/**
+ * Persistent photo storage. Everything lives under <documents>/sara/ — never just the camera cache.
+ * Paths stored in the database are RELATIVE to the documents directory so they survive app updates
+ * (absolute container paths change on iOS).
+ */
+import { Directory, File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+import type { CropRect, PhotoRef } from '../core/types';
+import { SAMPLE_ASSETS } from '../sample/assets';
+
+const ROOT = 'sara';
+const CLOSET = `${ROOT}/closet`;
+
+function dir(rel: string): Directory {
+  return new Directory(Paths.document, rel);
+}
+
+export function ensureDirs() {
+  for (const rel of [ROOT, CLOSET]) {
+    const d = dir(rel);
+    if (!d.exists) d.create({ intermediates: true, idempotent: true });
+  }
+}
+
+export function itemDir(itemId: string): string {
+  return `${CLOSET}/${itemId}`;
+}
+
+export function fileUri(rel: string): string {
+  return new File(Paths.document, rel).uri;
+}
+
+export function fileExists(rel: string | null | undefined): boolean {
+  if (!rel) return false;
+  try {
+    return new File(Paths.document, rel).exists;
+  } catch {
+    return false;
+  }
+}
+
+/** Image source for <Image>, or null when the file is missing (broken reference). */
+export function photoSource(ref: PhotoRef | null | undefined): { uri: string } | number | null {
+  if (!ref) return null;
+  if (ref.kind === 'asset') return SAMPLE_ASSETS[ref.key] ?? null;
+  return fileExists(ref.path) ? { uri: fileUri(ref.path) } : null;
+}
+
+function stamp() {
+  return Date.now().toString(36);
+}
+
+/**
+ * Copies a captured/picked photo into the item's folder, normalising orientation and capping size.
+ * Returns the relative path of the stored original.
+ */
+export async function importOriginal(itemId: string, sourceUri: string): Promise<{ path: string; width: number; height: number }> {
+  ensureDirs();
+  const d = dir(itemDir(itemId));
+  if (!d.exists) d.create({ intermediates: true, idempotent: true });
+  const ctx = ImageManipulator.manipulate(sourceUri);
+  let ref = await ctx.renderAsync();
+  const longEdge = Math.max(ref.width, ref.height);
+  if (longEdge > 2048) {
+    ctx.resize(ref.width >= ref.height ? { width: 2048 } : { height: 2048 });
+    ref = await ctx.renderAsync();
+  }
+  const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
+  const rel = `${itemDir(itemId)}/original-${stamp()}.jpg`;
+  new File(saved.uri).copySync(new File(Paths.document, rel));
+  return { path: rel, width: saved.width, height: saved.height };
+}
+
+/** Stores a background-removed PNG produced by the native module. */
+export async function importCutout(itemId: string, tmpUri: string): Promise<string> {
+  const rel = `${itemDir(itemId)}/cutout-${stamp()}.png`;
+  new File(tmpUri).copySync(new File(Paths.document, rel));
+  try {
+    new File(tmpUri).delete();
+  } catch {
+    /* temp file cleanup is best-effort */
+  }
+  return rel;
+}
+
+/** Renders the display image (crop applied) from the original or the cut-out. */
+export async function renderDisplay(itemId: string, sourceRel: string, crop: CropRect | null): Promise<string> {
+  const isPng = sourceRel.endsWith('.png');
+  const ctx = ImageManipulator.manipulate(fileUri(sourceRel));
+  const full = await ctx.renderAsync();
+  if (crop) {
+    const originX = Math.max(0, Math.round(crop.x * full.width));
+    const originY = Math.max(0, Math.round(crop.y * full.height));
+    const width = Math.min(full.width - originX, Math.round(crop.width * full.width));
+    const height = Math.min(full.height - originY, Math.round(crop.height * full.height));
+    if (width > 8 && height > 8) ctx.crop({ originX, originY, width, height });
+  }
+  const ref = await ctx.renderAsync();
+  if (Math.max(ref.width, ref.height) > 1400) {
+    ctx.resize(ref.width >= ref.height ? { width: 1400 } : { height: 1400 });
+  }
+  const out = await (await ctx.renderAsync()).saveAsync({ format: isPng ? SaveFormat.PNG : SaveFormat.JPEG, compress: 0.88 });
+  const rel = `${itemDir(itemId)}/display-${stamp()}.${isPng ? 'png' : 'jpg'}`;
+  new File(out.uri).copySync(new File(Paths.document, rel));
+  return rel;
+}
+
+/** Deletes files in the item folder that are no longer referenced. */
+export function pruneItemFiles(itemId: string, keep: (string | null | undefined)[]) {
+  const d = dir(itemDir(itemId));
+  if (!d.exists) return;
+  const keepNames = new Set(keep.filter(Boolean).map((p) => p!.split('/').pop()));
+  for (const entry of d.list()) {
+    if (entry instanceof File && !keepNames.has(entry.name)) {
+      try {
+        entry.delete();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+export function deleteItemFiles(itemId: string) {
+  const d = dir(itemDir(itemId));
+  try {
+    if (d.exists) d.delete();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Removes item folders that have no database row (e.g. an add flow that was abandoned). */
+export function removeOrphans(knownIds: Set<string>, activeDraftId: string | null) {
+  const d = dir(CLOSET);
+  if (!d.exists) return;
+  for (const entry of d.list()) {
+    if (entry instanceof Directory && !knownIds.has(entry.name) && entry.name !== activeDraftId) {
+      try {
+        entry.delete();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+export function deleteAllPhotos() {
+  const d = dir(ROOT);
+  try {
+    if (d.exists) d.delete();
+  } catch {
+    /* ignore */
+  }
+  ensureDirs();
+}
+
+export async function readBase64(rel: string): Promise<string | null> {
+  try {
+    const f = new File(Paths.document, rel);
+    return f.exists ? await f.base64() : null;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["SaraVisionModule"] },
+  "android": { "modules": ["expo.modules.saravision.SaraVisionModule"] }
+}

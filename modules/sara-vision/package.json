@@ -1,0 +1,9 @@
+{
+  "name": "sara-vision",
+  "version": "1.0.0",
+  "description": "On-device garment labeling, OCR and background removal for Sara Closet (ML Kit on Android, Apple Vision on iOS).",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "MIT",
+  "private": true
+}
