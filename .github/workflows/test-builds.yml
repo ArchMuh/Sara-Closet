@@ -37,23 +37,30 @@ jobs:
       - name: Pods
         working-directory: ios
         run: pod install
-      - name: Archive (no signing)
+      - name: Build without code signing
         working-directory: ios
         run: |
-          WS=$(ls -d *.xcworkspace | head -1)
-          SCHEME=${WS%.xcworkspace}
-          echo "workspace=$WS scheme=$SCHEME"
-          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Sara.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -200
-          test -d "$RUNNER_TEMP/Sara.xcarchive/Products/Applications"
+          set -o pipefail
+          xcodebuild -workspace SaraCloset.xcworkspace -scheme SaraCloset -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || {
+              echo "::group::errors"; grep -nE "error:|fatal|Command PhaseScriptExecution failed|\*\* BUILD FAILED" -A5 "$RUNNER_TEMP/xcodebuild.log" | head -300; echo "::endgroup::"
+              grep -n "ExpoModulesJSI" -A40 "$RUNNER_TEMP/xcodebuild.log" | grep -vE "^\S*-\s+export " | tail -120
+              exit 1; }
+          tail -5 "$RUNNER_TEMP/xcodebuild.log"
       - name: Package unsigned IPA
+        working-directory: ios
         run: |
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$RUNNER_TEMP"/Sara.xcarchive/Products/Applications/*.app "$RUNNER_TEMP/ipa/Payload/"
-          cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/SaraCloset-unsigned.ipa" Payload
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/SaraCloset.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/SaraCloset-unsigned.ipa" Payload
           ls -la "$GITHUB_WORKSPACE/SaraCloset-unsigned.ipa"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ${{ runner.temp }}/xcodebuild.log
       - uses: actions/upload-artifact@v4
         with:
           name: SaraCloset-unsigned-ipa

@@ -34,6 +34,14 @@
         "buildType": "app-bundle"
       },
       "channel": "production"
+    },
+    "ios-unsigned": {
+      "distribution": "internal",
+      "channel": "preview",
+      "config": "ios-unsigned.yml",
+      "ios": {
+        "withoutCredentials": true
+      }
     }
   },
   "submit": {

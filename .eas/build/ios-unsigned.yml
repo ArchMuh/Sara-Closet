@@ -1,0 +1,31 @@
+build:
+  name: Sara Closet — unsigned iOS IPA
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/prebuild
+    - run:
+        name: Install CocoaPods
+        working_directory: ./ios
+        command: pod install
+    - run:
+        name: Build without code signing
+        working_directory: ./ios
+        command: |
+          set -eo pipefail
+          xcodebuild \
+            -workspace SaraCloset.xcworkspace \
+            -scheme SaraCloset \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 300
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/SaraCloset.app Payload/
+          zip -qry ../SaraCloset-unsigned.ipa Payload
+    - eas/upload_artifact:
+        name: Upload the .ipa
+        inputs:
+          path: SaraCloset-unsigned.ipa
