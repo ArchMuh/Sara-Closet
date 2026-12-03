@@ -1,0 +1,22 @@
+/* Generated from assets/sample. Static requires so Metro bundles every sample image. */
+export const SAMPLE_ASSETS: Record<string, number> = {
+  'beige-skirt': require('../../assets/sample/beige-skirt.png'),
+  'black-boots': require('../../assets/sample/black-boots.png'),
+  'black-heels': require('../../assets/sample/black-heels.png'),
+  'black-trousers': require('../../assets/sample/black-trousers.png'),
+  'blush-blouse': require('../../assets/sample/blush-blouse.png'),
+  'brown-loafers': require('../../assets/sample/brown-loafers.png'),
+  'burgundy-scarf': require('../../assets/sample/burgundy-scarf.png'),
+  'camel-sweater': require('../../assets/sample/camel-sweater.png'),
+  'camel-tote': require('../../assets/sample/camel-tote.png'),
+  'charcoal-blazer': require('../../assets/sample/charcoal-blazer.png'),
+  'floral-dress': require('../../assets/sample/floral-dress.png'),
+  'grey-cardigan': require('../../assets/sample/grey-cardigan.png'),
+  'jeans': require('../../assets/sample/jeans.png'),
+  'navy-maxi-dress': require('../../assets/sample/navy-maxi-dress.png'),
+  'sage-tank': require('../../assets/sample/sage-tank.png'),
+  'striped-shirt': require('../../assets/sample/striped-shirt.png'),
+  'trench-coat': require('../../assets/sample/trench-coat.png'),
+  'white-sneakers': require('../../assets/sample/white-sneakers.png'),
+  'white-tee': require('../../assets/sample/white-tee.png'),
+};
