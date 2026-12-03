@@ -1,5 +1,5 @@
 'use strict';
-const { candidate } = require('../validate');
+const { candidate } = require('../validate.js');
 
 /**
  * UPCitemdb barcode lookup. https://www.upcitemdb.com/api/explorer

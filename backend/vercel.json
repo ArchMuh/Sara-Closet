@@ -1,7 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
   "functions": {
-    "api/index.js": { "maxDuration": 120 }
+    "api/index.js": {
+      "maxDuration": 120
+    }
   },
-  "rewrites": [{ "source": "/v1/:path*", "destination": "/api?__p=/v1/:path*" }]
+  "rewrites": [
+    {
+      "source": "/v1/:path*",
+      "destination": "/api?__p=/v1/:path*"
+    }
+  ]
 }

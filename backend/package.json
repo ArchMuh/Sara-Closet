@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "Optional product-lookup proxy for Sara Closet. Holds provider API keys so the app never ships them.",
-  "main": "src/index.js",
+  "main": "src/start.js",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node src/start.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "license": "UNLICENSED"
 }

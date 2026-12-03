@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('node:fs');
-const { candidate } = require('../validate');
+const { candidate } = require('../validate.js');
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 

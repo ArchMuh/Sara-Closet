@@ -1,5 +1,5 @@
 'use strict';
-const { candidate } = require('../validate');
+const { candidate } = require('../validate.js');
 
 /**
  * Google Programmable Search Engine (Custom Search JSON API). Results are web pages, so the app

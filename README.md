@@ -168,7 +168,7 @@ The app never contains provider keys. Run the proxy anywhere Node 20+ runs: Rend
 ```powershell
 cd backend
 copy .env.example .env      # fill in keys you actually have
-node src/index.js           # http://localhost:8787  (GET /v1/health, POST /v1/lookup)
+node src/start.js           # http://localhost:8787  (GET /v1/health, POST /v1/lookup)
 ```
 
 Then, in the app, go to **Settings → Product lookup**:

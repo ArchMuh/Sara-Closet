@@ -1,8 +1,8 @@
 'use strict';
-const { upcItemDb } = require('./providers/upcitemdb');
-const { retailerFeed } = require('./providers/feed');
-const { googleCse } = require('./providers/search');
-const { gemini } = require('./providers/gemini');
+const { upcItemDb } = require('./providers/upcitemdb.js');
+const { retailerFeed } = require('./providers/feed.js');
+const { googleCse } = require('./providers/search.js');
+const { gemini } = require('./providers/gemini.js');
 
 /** Builds the server's dependencies from environment variables (shared by Node and Vercel entry points). */
 function depsFromEnv(env = process.env) {

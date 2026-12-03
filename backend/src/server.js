@@ -1,8 +1,8 @@
 'use strict';
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { sanitizeQuery } = require('./validate');
-const { studioPrompt, tryOnPrompt, SLOT_WORDS } = require('./prompts');
+const { sanitizeQuery } = require('./validate.js');
+const { studioPrompt, tryOnPrompt, SLOT_WORDS } = require('./prompts.js');
 
 const MAX_BODY = 4 * 1024;
 /** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
