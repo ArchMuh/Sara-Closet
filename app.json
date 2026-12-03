@@ -26,7 +26,9 @@
         "foregroundImage": "./assets/brand/adaptive-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
-      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -42,7 +44,10 @@
           "backgroundColor": "#000000",
           "image": "./assets/brand/blank.png",
           "imageWidth": 1,
-          "dark": { "backgroundColor": "#000000", "image": "./assets/brand/blank.png" }
+          "dark": {
+            "backgroundColor": "#000000",
+            "image": "./assets/brand/blank.png"
+          }
         }
       ],
       [
@@ -70,6 +75,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "dd8cd6ba-e7e2-4f67-ae92-08518ceb8893"
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      }
+    },
+    "owner": "hair.lab.cairo"
   }
 }
