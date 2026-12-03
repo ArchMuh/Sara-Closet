@@ -6,6 +6,7 @@ import { useApp } from '@/state/app';
 import { Banner, Button, GarmentImage, Hairline, Numbered, Screen, TILE_RATIO, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
 import { describeGarment } from '@/ui/outfit';
+import { TodayLooks } from '@/ui/todayLooks';
 import { useChoosePhoto } from '@/ui/useChoosePhoto';
 import { space } from '@/ui/theme';
 
@@ -29,6 +30,11 @@ export default function Today() {
           </Txt>
         </View>
 
+        <TodayLooks />
+
+        <Hairline />
+
+        <Numbered n={2} label={t('today.addPiece')} />
         <View style={{ gap: space.sm }}>
           <Pressable
             onPress={() => router.push('/add/camera')}
@@ -51,20 +57,11 @@ export default function Today() {
 
         <Hairline />
 
-        <Pressable onPress={() => router.push('/style')} accessibilityRole="button" style={{ gap: 4 }}>
-          <Numbered n={1} label={t('today.build')} right={<Icon name="chevron" color={c.text} size={18} />} />
-          <Txt variant="body" muted>
-            {t('today.buildSub')}
-          </Txt>
-        </Pressable>
-
-        <Hairline />
-
         {app.garments.length === 0 ? (
           <View style={{ gap: space.md }}>
             <Txt variant="body">{t('today.emptyCloset')}</Txt>
             <Pressable onPress={() => router.push({ pathname: '/style', params: { source: 'sample' } })} accessibilityRole="button" style={{ gap: 4 }}>
-              <Numbered n={2} label={t('today.trySample')} right={<Icon name="chevron" color={c.text} size={18} />} />
+              <Numbered n={3} label={t('today.trySample')} right={<Icon name="chevron" color={c.text} size={18} />} />
               <Txt variant="body" muted>
                 {t('today.sampleSub')}
               </Txt>
@@ -72,7 +69,7 @@ export default function Today() {
           </View>
         ) : (
           <View style={{ gap: space.md }}>
-            <Numbered n={2} label={t('today.recent')} />
+            <Numbered n={3} label={t('today.recent')} />
             <FlatList
               horizontal
               data={recent}
@@ -87,7 +84,7 @@ export default function Today() {
               )}
             />
             <Pressable onPress={() => router.push({ pathname: '/style', params: { source: 'sample' } })} accessibilityRole="button" style={{ gap: 4, marginTop: space.md }}>
-              <Numbered n={3} label={t('today.trySample')} right={<Icon name="chevron" color={c.text} size={18} />} />
+              <Numbered n={4} label={t('today.trySample')} right={<Icon name="chevron" color={c.text} size={18} />} />
               <Txt variant="body" muted>
                 {t('today.sampleSub')}
               </Txt>

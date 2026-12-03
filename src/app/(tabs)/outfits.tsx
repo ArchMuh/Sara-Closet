@@ -34,6 +34,7 @@ export default function Outfits() {
             </Pressable>
           ))}
         </View>
+        <Button label={t('outfits.suggest')} variant="primary" icon="sparkle" onPress={() => router.push({ pathname: '/style', params: { source } })} />
       </View>
       <FlatList
         data={list}
@@ -46,7 +47,6 @@ export default function Outfits() {
             <Txt variant="body" muted>
               {t('outfits.empty')}
             </Txt>
-            <Button label={t('today.build')} variant="primary" onPress={() => router.push({ pathname: '/style', params: { source } })} />
           </View>
         }
         renderItem={({ item, index }) => {
