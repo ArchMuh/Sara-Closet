@@ -23,6 +23,6 @@ module.exports = ({ config }) => {
       requestHeaders: { 'expo-channel-name': channel },
     },
     extra: { ...config.extra, eas: { ...config.extra?.eas, ...(projectId ? { projectId } : {}) } },
-    plugins: [...(config.plugins ?? []), 'expo-updates'],
+    plugins: [...(config.plugins ?? []), 'expo-updates', './plugins/with-mlkit-dependencies'],
   };
 };
