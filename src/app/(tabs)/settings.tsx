@@ -4,7 +4,7 @@ import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
-import { bodyShort, hasBody } from '@/core/body';
+import { hasBody, MEASURES, toDisplay, unitOf } from '@/core/body';
 import { t } from '@/i18n';
 import { exportAllData } from '@/services/dataio';
 import { normalizeBaseUrl, testLookupServer } from '@/services/lookup';
@@ -122,8 +122,34 @@ export default function Settings() {
         </View>
         <Hairline />
 
+        <View style={{ gap: space.sm }}>
+          <Numbered n={4} label={t('body.section')} />
+          {hasBody(s.body) ? (
+            <>
+              {MEASURES.filter((k) => s.body[k] != null).map((k) => (
+                <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Txt variant="body">{t(`body.${k}` as 'body.heightCm')}</Txt>
+                  <Txt variant="labelStrong">{`${toDisplay(k, s.body[k], s.body.imperial)} ${unitOf(k, s.body.imperial)}`}</Txt>
+                </View>
+              ))}
+              {s.body.build ? (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Txt variant="body">{t('body.build')}</Txt>
+                  <Txt variant="labelStrong">{t(`body.build.${s.body.build}` as 'body.build.slim')}</Txt>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <Txt variant="small" muted>
+              {t('body.none')}
+            </Txt>
+          )}
+          <Button label={hasBody(s.body) ? t('common.edit') : t('body.open')} onPress={() => router.push('/measurements')} />
+        </View>
+        <Hairline />
+
         <View style={{ gap: space.md }}>
-          <Numbered n={4} label={t('settings.lookup')} right={<Txt variant="small" muted numberOfLines={1}>{lookupStatus}</Txt>} />
+          <Numbered n={5} label={t('settings.lookup')} right={<Txt variant="small" muted numberOfLines={1}>{lookupStatus}</Txt>} />
           <Toggle label={t('settings.lookupToggle')} value={s.lookupEnabled} onValueChange={(v) => app.updateSetting('lookupEnabled', v)} />
           <Txt variant="small" muted>
             {t('settings.lookupNote')}
@@ -133,7 +159,6 @@ export default function Settings() {
             {t('settings.aiNote')}
           </Txt>
           <Button label={t('plans.open')} icon="sparkle" onPress={() => router.push('/plans')} />
-          <Button label={hasBody(s.body) ? `${t('body.open')} · ${bodyShort(s.body)}` : t('body.open')} onPress={() => router.push('/measurements')} />
           {s.lookupEnabled || s.aiPhotos ? (
             <>
               {s.aiPhotos ? <Field label={t('settings.accessCode')} value={code} onChangeText={setCodeDraft} autoCapitalize="none" /> : null}
@@ -149,7 +174,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={5} label={t('settings.data')} />
+          <Numbered n={6} label={t('settings.data')} />
           <Txt variant="body">{t('settings.privacy')}</Txt>
           <Button label={exporting ? t('settings.exporting') : t('settings.export')} icon="share" onPress={doExport} busy={exporting} />
           <Button label={t('settings.deleteAll')} icon="trash" variant="danger" onPress={deleteAll} />
@@ -158,7 +183,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={6} label={t('settings.updates')} />
+          <Numbered n={7} label={t('settings.updates')} />
           {Updates.isEnabled ? (
             <>
               <Txt variant="small" muted>
@@ -183,7 +208,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={7} label={t('settings.about')} />
+          <Numbered n={8} label={t('settings.about')} />
           <Txt variant="small" muted>
             {t('settings.version', { v: Constants.expoConfig?.version ?? '1.0.0' })}
           </Txt>

@@ -6,6 +6,7 @@ import { BUILDS, MEASURES, parseMeasure, toDisplay, unitOf, type BodyProfile, ty
 import { t } from '@/i18n';
 import { useApp } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Hairline, Header, Numbered, Screen, styles, Toggle, Txt } from '@/ui/components';
+import { MeasureGuide } from '@/ui/measureGuide';
 import { space, type } from '@/ui/theme';
 
 type Drafts = Record<MeasureKey, string>;
@@ -58,10 +59,7 @@ export default function Measurements() {
       else next[k] = v;
     }
     setBad(wrong);
-    if (wrong.length) {
-      setOpen(wrong[0]);
-      return;
-    }
+    if (wrong.length) return;
     setBusy(true);
     try {
       await app.updateSetting('body', next);
@@ -94,7 +92,6 @@ export default function Measurements() {
               {t('body.tape')}
             </Txt>
             {MEASURES.map((k) => {
-              const isOpen = open === k;
               const wrong = bad.includes(k);
               return (
                 <View key={k} style={{ gap: 4 }}>
@@ -117,18 +114,13 @@ export default function Measurements() {
                     <Txt variant="small" muted style={{ width: 24 }}>
                       {unitOf(k, imperial)}
                     </Txt>
-                    <Pressable onPress={() => setOpen(isOpen ? null : k)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel={t('body.howTitle')} hitSlop={8} style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: isOpen ? c.text : c.hairline, alignItems: 'center', justifyContent: 'center' }}>
+                    <Pressable onPress={() => setOpen(k)} accessibilityRole="button" accessibilityLabel={`${t('body.howTitle')}: ${t(`body.${k}` as 'body.heightCm')}`} hitSlop={8} style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: c.text, alignItems: 'center', justifyContent: 'center' }}>
                       <Txt variant="labelStrong">?</Txt>
                     </Pressable>
                   </View>
                   {wrong ? (
                     <Txt variant="small" color={c.accent}>
                       {t('body.invalid')}
-                    </Txt>
-                  ) : null}
-                  {isOpen ? (
-                    <Txt variant="small" muted>
-                      {t(`body.how.${k}` as 'body.how.heightCm')}
                     </Txt>
                   ) : null}
                 </View>
@@ -154,6 +146,7 @@ export default function Measurements() {
           <Button label={t('body.skip')} variant="text" onPress={() => router.back()} />
         </ScrollView>
       </KeyboardAvoidingView>
+      <MeasureGuide k={open} onClose={() => setOpen(null)} />
     </Screen>
   );
 }
