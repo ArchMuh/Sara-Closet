@@ -71,6 +71,10 @@ describe('image routes', () => {
           requests.push(req);
           return { mimeType: 'image/png', data: PIXEL };
         },
+        analyze: async (req) => {
+          requests.push(req);
+          return { items: Array.from({ length: 10 }, (_, i) => ({ name: `piece ${i}`, category: 'top', box_2d: [0, 0, 500, 500] })) };
+        },
       },
       accessCode: 'open-sesame',
     });
@@ -115,7 +119,18 @@ describe('image routes', () => {
     expect(req.prompt).toContain('bag');
   });
 
+  it('finds and tags the pieces in a photo using the app vocabulary', async () => {
+    const res = await post('/v1/analyze', { image: { mimeType: 'image/jpeg', data: 'AAAA' }, vocab: { subcategories: ['jeans', 'tshirt'], colors: ['black'] } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).items).toHaveLength(8);
+    const req = requests.at(-1);
+    expect(req.images).toHaveLength(1);
+    expect(JSON.stringify(req.schema)).toContain('jeans');
+    expect(JSON.stringify(req.schema)).toContain('box_2d');
+  });
+
   it('rejects a request without images', async () => {
+    expect((await post('/v1/analyze', {})).status).toBe(400);
     expect((await post('/v1/studio', {})).status).toBe(400);
     expect((await post('/v1/tryon', { items: [] })).status).toBe(400);
   });

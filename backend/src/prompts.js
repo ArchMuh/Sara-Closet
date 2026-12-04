@@ -39,3 +39,50 @@ function tryOnPrompt({ items, person = 'woman' } = {}) {
 }
 
 module.exports = { studioPrompt, tryOnPrompt, SLOT_WORDS };
+
+/** Builds the detection prompt and JSON schema from the app's own vocabulary (sent by the app). */
+function analyzeRequest(vocab) {
+  const list = (v, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && /^[a-z][a-zA-Z0-9_-]{0,30}$/.test(x)).slice(0, max) : []);
+  const subs = list(vocab && vocab.subcategories, 120);
+  const colors = list(vocab && vocab.colors, 60);
+  const patterns = list(vocab && vocab.patterns, 20);
+  const styles = list(vocab && vocab.styles, 20);
+  const seasons = list(vocab && vocab.seasons, 4);
+  const str = (e) => (e && e.length ? { type: 'STRING', enum: e } : { type: 'STRING' });
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      items: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING' },
+            category: str(Object.keys(SLOT_WORDS)),
+            subcategory: str(subs),
+            primaryColor: str(colors),
+            accentColors: { type: 'ARRAY', items: str(colors) },
+            pattern: str(patterns),
+            styles: { type: 'ARRAY', items: str(styles) },
+            seasons: { type: 'ARRAY', items: str(seasons) },
+            box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } },
+          },
+          required: ['name', 'category', 'subcategory', 'primaryColor', 'pattern', 'styles', 'seasons', 'box_2d'],
+        },
+      },
+    },
+    required: ['items'],
+  };
+  const prompt = [
+    'You are a fashion stylist cataloguing a wardrobe. Find every separate wearable fashion item clearly visible in this photo:',
+    'clothing, shoes, bags, hats, eyewear, belts, scarves, jewellery and watches.',
+    'A pair of shoes, earrings or socks is ONE item with one box covering both. Ignore bodies, faces, furniture, cars and background.',
+    'Skip items that are mostly hidden or too small to recognise. At most 8 items, the most important first.',
+    'For each item give a short shop-style name (e.g. "Pleated wool trousers"), its category, the closest subcategory,',
+    'its main colour and up to two accent colours, its pattern ("solid" if plain), 1–3 style tags, the seasons it suits,',
+    'and box_2d = [ymin, xmin, ymax, xmax] normalised to 0–1000 around the whole item.',
+  ].join(' ');
+  return { prompt, schema };
+}
+
+module.exports.analyzeRequest = analyzeRequest;

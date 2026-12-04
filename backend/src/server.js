@@ -2,7 +2,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { sanitizeQuery } = require('./validate.js');
-const { studioPrompt, tryOnPrompt, SLOT_WORDS } = require('./prompts.js');
+const { studioPrompt, tryOnPrompt, analyzeRequest, SLOT_WORDS } = require('./prompts.js');
 
 const MAX_BODY = 4 * 1024;
 /** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
@@ -95,10 +95,11 @@ function createLookupHandler({
   };
   const limited = limiter(rateLimitPerMin);
   const imageLimited = limiter(imageRateLimitPerMin);
+  const analyzeLimited = limiter(imageRateLimitPerMin * 4);
   const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || 'unknown';
 
   /** Shared checks for the paid image routes. Returns the parsed body, or null after replying. */
-  async function imageRequest(req, res) {
+  async function imageRequest(req, res, limit = imageLimited) {
     if (!image || !image.configured) {
       send(res, 503, { error: 'AI photos are not set up on this server (GEMINI_API_KEY is missing)' });
       return null;
@@ -108,7 +109,7 @@ function createLookupHandler({
       send(res, 401, { error: 'wrong or missing access code' });
       return null;
     }
-    if (imageLimited(clientIp(req))) {
+    if (limit(clientIp(req))) {
       send(res, 429, { error: 'too many requests, wait a minute' });
       return null;
     }
@@ -171,6 +172,22 @@ function createLookupHandler({
         const img = imageInput(body.image);
         if (!img) return send(res, 400, { error: 'image required (jpeg, png or webp, base64)' });
         return generate(res, 'studio', { prompt: studioPrompt({ label: body.label }), images: [img], aspectRatio: '2:3' });
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/analyze') {
+        const body = await imageRequest(req, res, analyzeLimited);
+        if (!body) return undefined;
+        const img = imageInput(body.image);
+        if (!img) return send(res, 400, { error: 'image required (jpeg, png or webp, base64)' });
+        const { prompt, schema } = analyzeRequest(body.vocab);
+        try {
+          const out = await image.analyze({ prompt, schema, images: [img] });
+          const items = (Array.isArray(out && out.items) ? out.items : []).slice(0, 8);
+          log({ event: 'analyze', ok: true, items: items.length });
+          return send(res, 200, { items });
+        } catch (e) {
+          log({ event: 'analyze', ok: false, message: e.message });
+          return send(res, e.status || 502, { error: e.message });
+        }
       }
       if (req.method === 'POST' && url.pathname === '/v1/tryon') {
         const body = await imageRequest(req, res);
