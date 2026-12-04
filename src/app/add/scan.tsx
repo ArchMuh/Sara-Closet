@@ -65,6 +65,7 @@ export default function Scan() {
   const [picked, setPicked] = useState<ClassifiedCandidate | null>(null);
   const [imports, setImports] = useState<Record<ImportKey, boolean>>({ brand: true, styleCode: true, color: false, size: false, material: true, link: true });
   const cam = useRef<CameraView>(null);
+  const scroller = useRef<ScrollView>(null);
   const lastScan = useRef('');
 
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
@@ -83,6 +84,8 @@ export default function Scan() {
     } else {
       set({ barcode: r.data, symbology: r.type });
       setOcrError(null);
+      // Look it up straight away; a valid barcode needs nothing else from the user.
+      if (parsed.ok) lookup({ ...form, barcode: r.data, symbology: r.type });
     }
     setMode('type');
   };
@@ -97,6 +100,19 @@ export default function Scan() {
       uri = pic.uri;
       const res = await SaraVision.recognizeText(pic.uri);
       const p = parseTagText(res.text);
+      const next: Form = {
+        ...form,
+        barcode: p.barcode ?? form.barcode,
+        symbology: p.barcode ? undefined : form.symbology,
+        brand: form.brand || p.brandGuess || '',
+        brandFromOcr: !form.brand && !!p.brandGuess,
+        styleCode: p.styleCode ?? form.styleCode,
+        color: p.color ?? form.color,
+        size: p.size ?? form.size,
+        price: p.price ?? form.price,
+      };
+      const tagGtin = next.barcode ? parseGtin(next.barcode, next.symbology) : null;
+      if (tagGtin?.ok && !tagGtin.info.storeSpecific) lookup(next);
       setForm((f) => ({
         ...f,
         barcode: p.barcode ?? f.barcode,
@@ -123,18 +139,26 @@ export default function Scan() {
     }
   };
 
-  const lookup = async () => {
+  const lookup = async (f: Form = form) => {
+    const code = f.barcode ? parseGtin(f.barcode, f.symbology) : null;
     setSearching(true);
     setPicked(null);
+    setState(null);
     const res = await lookupProduct(app.settings, {
-      gtin: gtin && gtin.ok && !gtin.info.storeSpecific ? gtin.info.lookupCode : null,
-      brand: form.brand,
-      styleCode: form.styleCode,
-      color: form.color,
-      size: form.size,
+      gtin: code && code.ok && !code.info.storeSpecific ? code.info.lookupCode : null,
+      brand: f.brand,
+      styleCode: f.styleCode,
+      color: f.color,
+      size: f.size,
     });
     setState(res);
     setSearching(false);
+    // One exact barcode match: pick it, so adding it is a single tap. Possible matches are left for the user.
+    if (res.kind === 'done') {
+      const exact = res.result.results.filter((x) => x.level === 'exact');
+      if (exact.length === 1) setPicked(exact[0]);
+    }
+    setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 150);
   };
 
   const useTyped = () => {
@@ -238,7 +262,7 @@ export default function Scan() {
         {modeTab('type', t('scan.modeType'))}
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroller} contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
           {needsCamera ? (
             !perm ? (
               <Loading />
@@ -287,7 +311,7 @@ export default function Scan() {
           ) : null}
 
           <View style={{ gap: space.sm }}>
-            <Button label={t('scan.lookup')} variant="primary" onPress={lookup} busy={searching} disabled={!!gtinError || !(form.barcode || form.styleCode)} />
+            <Button label={t('scan.lookup')} variant="primary" onPress={() => lookup()} busy={searching} disabled={!!gtinError || !(form.barcode || form.styleCode)} />
             {solo ? (
               <>
                 <Button label={t('scan.addWithPhoto')} icon="camera" onPress={() => addWithPhoto(null)} disabled={!hasDetails} />
