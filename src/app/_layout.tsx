@@ -39,6 +39,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="add/photo" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
           <Stack.Screen name="add/review" options={{ gestureEnabled: false }} />
           <Stack.Screen name="tryon" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="board" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plans" options={{ presentation: 'modal' }} />
           <Stack.Screen name="measurements" options={{ presentation: 'modal' }} />
         </Stack>

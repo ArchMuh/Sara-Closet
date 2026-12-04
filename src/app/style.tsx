@@ -322,6 +322,12 @@ export default function StyleScreen() {
                 </View>
                 <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source } })} />
                 <Button
+                  label={t('board.open')}
+                  icon="share"
+                  variant="outline"
+                  onPress={() => router.push({ pathname: '/board', params: { items: JSON.stringify(look.items), source, ...(occasion ? { occasion } : {}) } })}
+                />
+                <Button
                   label={t('style.inspiration')}
                   icon="search"
                   variant="text"

@@ -2,13 +2,13 @@
 
 Notes to continue this work in a new session or tool. `README.md` is the full project overview (features, architecture, engine, AI, costs); this file covers where things stand, how to ship, the rules agreed with the owner, and what to do next.
 
-Last updated: 2026-12-04 · branch `claude/beautiful-thompson-rzg3m9` · last commit `8ccc770`
+Last updated: 2026-12-04 · branch `claude/optimistic-wozniak-uo5r3z` (earlier work: `claude/beautiful-thompson-rzg3m9`)
 
 ---
 
 ## 1. Working rules (from the owner)
 
-- **Branch:** commit and push only to `claude/beautiful-thompson-rzg3m9`. Do **not** open pull requests unless asked.
+- **Branch:** commit and push only to the session's branch (now `claude/optimistic-wozniak-uo5r3z`). Do **not** open pull requests unless asked.
 - **README.md:** do not edit it unless the owner asks.
 - **Arabic:** skip Arabic strings for now (testing in English). Missing Arabic keys fall back to English automatically.
 - **Checks before saying "done":** run them chained with `&&` and never claim a check passed without running it:
@@ -37,6 +37,7 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 | Commit | Change |
 |---|---|
+| (latest) | **Outfit board and Story share** (`src/app/board.tsx`, layout in `src/core/board.ts`). From a saved look or a suggestion, "Share as a board" lays out the real photos on a 9:16 canvas (caption, date, piece names, 5 backgrounds; light tiles on black), exports a 1080×1920 PNG with react-native-svg `toDataURL` and opens the share sheet. No new native module, so it ships over the air. |
 | `8ccc770` | **Layered tops on try-on.** A **+** on the outermost top adds another top (up to 3). The order is picked by type (tank/sports → tee → shirt/blouse/polo → sweater/hoodie), so a shirt goes under a sweater. Each layer can be changed in place or removed; saved looks store `layers`. The prompts list tops from the body outwards, and edits say UNDER/OVER which piece. |
 | `bedb408` | **Measurements guide pop-ups** (`src/ui/measureGuide.tsx`, an SVG figure with the tape drawn plus one short line) and a **Your body** section (#4) in Settings with saved values and Edit. |
 | `9e0b110` | **Instant photo adds** (a thumbnail with a spinner while saving; iOS picker `preferredAssetRepresentationMode: Current`; imports decode once using the picker's size). **Readable try-on loading** (a solid card on a dark scrim). **Side-view face close-up:** the head is turned to the same angle instead of inventing a front view. |
@@ -45,7 +46,7 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 Key files added for these: `src/core/wear.ts` (worn pieces, layers, diffs), `src/core/body.ts` (measurements), `src/app/measurements.tsx`, `src/ui/measureGuide.tsx`. On the backend: `editTryOnPrompt`, `bodyRule`, the multi-top `layeringRules` in `backend/src/prompts.js`, and the `/v1/tryon/edit` route in `backend/src/server.js`.
 
-Test counts: **146 app tests** and **31 server tests**, all passing at `8ccc770`. Typecheck and lint are clean.
+Test counts: **151 app tests** and **31 server tests**, all passing. Typecheck and lint are clean.
 
 **Not live-tested against Gemini yet** (unit tests only): `/v1/tryon/edit`, the measurements line, side-view head angle, and layered tops. The owner is testing on the phone.
 
@@ -62,13 +63,13 @@ The owner finds AI faces and some clothes and accessories poor ("I need somethin
 
 - The goal is a side-by-side on the same inputs: Gemini vs FASHN vs Vertex vs open models.
 - **Inputs used before for Gemini "On me":** `person.jpg`, plus the studio shirt and trousers. Gemini's result was `me-out3.jpg`. These were in a scratchpad that won't carry over, so recreate the inputs.
-- **FASHN:** the owner has an account, but "Create new API Key" is greyed out. It most likely needs API credits bought or email verification. Check this on a computer browser.
+- **FASHN:** a FASHN connector is now attached to Claude sessions, but the organization's balance is **0 credits** (checked 2026-12-04), so nothing can be generated until credits are bought. Earlier: the owner has an account, but "Create new API Key" is greyed out. It most likely needs API credits bought or email verification. Check this on a computer browser.
 - **Hugging Face demos:** hosts were added to the environment network (`huggingface.co`, `yisol-idm-vton.hf.space`, `franciszzj-leffa.hf.space`, …). Leffa (`/leffa_predict_vt`, garment type upper_body/lower_body) and IDM-VTON (`/tryon`) were up; CatVTON was broken and Kolors has no API. The run was blocked pending the owner's OK to upload a person photo to those public demos.
 - **Next step:** get the owner's OK for the Hugging Face upload, or have them add a FASHN / fal.ai / Vertex key under the environment's **Network secrets**. Then run the comparison and show a side-by-side image.
 
 ## 5. Feature backlog the owner approved ("do all of them")
 
-1. **Outfit board and Story share.** A Polyvore-style board of the real cut-outs, exported as a 9:16 image and shared. Most likely to drive sharing and growth.
+1. ~~**Outfit board and Story share.**~~ Done (see §3). Not yet checked on a real phone: image export of file photos via `toDataURL`. A Polyvore-style board of the real cut-outs, exported as a 9:16 image and shared. Most likely to drive sharing and growth.
 2. **"Should I buy this?"** Scan or snap an item in a shop to see how many outfits it makes with the closet and which near-duplicates are already owned. Reuse `src/core/engine.ts` and the barcode lookup.
 3. **Wardrobe insights:** cost per wear, pieces unworn for 90 days, colour mix, a declutter list.
 4. **"What's missing":** the 1–2 pieces that unlock the most new outfits, with shop links (possible affiliate income).
