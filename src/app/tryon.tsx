@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { SLOT_ORDER } from '@/core/engine';
 import type { Slot } from '@/core/types';
@@ -12,7 +12,7 @@ import { t, tk } from '@/i18n';
 import { aiReady, aiTryOn, type ModelPerson } from '@/services/ai';
 import { deleteFile, fileExists, fileUri, importLookPhoto } from '@/services/photos';
 import { useApp, type WardrobeSource } from '@/state/app';
-import { Banner, Button, Chip, ChipRow, GarmentImage, Header, Loading, Screen, Txt } from '@/ui/components';
+import { Banner, Button, Chip, ChipRow, GarmentImage, Header, IconButton, Loading, Screen, Txt } from '@/ui/components';
 import { describeGarment } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
@@ -81,7 +81,7 @@ export default function TryOn() {
 
   return (
     <Screen>
-      <Header title={t('tryon.title')} onBack={() => router.back()} />
+      <Header title={t('tryon.title')} onBack={() => router.back()} right={<IconButton name="info" label={t('tryon.infoTitle')} onPress={() => Alert.alert(t('tryon.infoTitle'), `${t('tryon.info')}\n\n${t('tryon.privacy')}`)} />} />
       <ScrollView contentContainerStyle={{ paddingBottom: space.xxl, gap: space.md }}>
         <View style={{ width: '100%', aspectRatio: 2 / 3, backgroundColor: c.photoBg }}>
           {shown ? <Image source={{ uri: shown }} style={{ flex: 1 }} contentFit="contain" transition={200} accessibilityLabel={t('tryon.title')} /> : null}
@@ -123,9 +123,6 @@ export default function TryOn() {
                   <Button label={t('tryon.share')} icon="share" onPress={() => Sharing.shareAsync(result, { mimeType: 'image/jpeg' }).catch(() => undefined)} style={{ flex: 1 }} />
                 </View>
               ) : null}
-              <Txt variant="small" muted>
-                {t('tryon.privacy')}
-              </Txt>
             </>
           )}
         </View>

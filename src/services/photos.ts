@@ -93,6 +93,21 @@ export async function importOriginal(itemId: string, sourceUri: string): Promise
   return { path: rel, width: saved.width, height: saved.height };
 }
 
+/** Crops a photo to a fractional box (plus a margin) and returns a temporary JPEG URI. */
+export async function cropToTemp(uri: string, box: CropRect, pad = 0.04): Promise<string> {
+  const ctx = ImageManipulator.manipulate(uri);
+  const ref = await ctx.renderAsync();
+  const x0 = Math.max(0, box.x - pad);
+  const y0 = Math.max(0, box.y - pad);
+  const x1 = Math.min(1, box.x + box.width + pad);
+  const y1 = Math.min(1, box.y + box.height + pad);
+  const originX = Math.round(x0 * ref.width);
+  const originY = Math.round(y0 * ref.height);
+  ctx.crop({ originX, originY, width: Math.max(8, Math.round(x1 * ref.width) - originX), height: Math.max(8, Math.round(y1 * ref.height) - originY) });
+  const out = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.92 });
+  return out.uri;
+}
+
 /** Stores a background-removed PNG produced by the native module. */
 export async function importCutout(itemId: string, tmpUri: string): Promise<string> {
   const rel = `${itemDir(itemId)}/cutout-${stamp()}.png`;

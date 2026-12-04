@@ -35,6 +35,9 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="add/index" options={{ presentation: 'modal' }} />
           <Stack.Screen name="add/camera" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           <Stack.Screen name="add/scan" options={{ presentation: 'fullScreenModal' }} />
+          {/* Cropping drags corners; a swipeable sheet would close mid-drag, so these can't be swiped away. */}
+          <Stack.Screen name="add/photo" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+          <Stack.Screen name="add/review" options={{ gestureEnabled: false }} />
           <Stack.Screen name="tryon" options={{ presentation: 'modal' }} />
         </Stack>
       ) : null}

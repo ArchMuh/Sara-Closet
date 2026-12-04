@@ -19,6 +19,8 @@ export type IconName =
   | 'check'
   | 'barcode'
   | 'trash'
+  | 'pencil'
+  | 'info'
   | 'share'
   | 'crop'
   | 'cutout'
@@ -112,6 +114,16 @@ export function Icon({ name, size = 24, color, strokeWidth = 1.2 }: { name: Icon
             <Line x1="10.5" y1="7" x2="10.5" y2="17" {...p} />
             <Line x1="12.5" y1="7" x2="12.5" y2="17" {...p} />
             <Line x1="16.5" y1="7" x2="16.5" y2="17" {...p} />
+          </>
+        );
+      case 'pencil':
+        return <Path d="M4 20 L4.8 16.2 L16.5 4.5 L19.5 7.5 L7.8 19.2 Z M14.5 6.5 L17.5 9.5" {...p} />;
+      case 'info':
+        return (
+          <>
+            <Circle cx="12" cy="12" r="9" {...p} />
+            <Line x1="12" y1="10.5" x2="12" y2="16.5" {...p} />
+            <Line x1="12" y1="7" x2="12" y2="8.2" {...p} />
           </>
         );
       case 'trash':

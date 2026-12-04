@@ -74,6 +74,10 @@ export interface Garment {
   /** Normalised crop rect (0..1) applied to originalPhoto/cutoutPhoto to make `photo`. */
   crop: CropRect | null;
   backgroundRemoved: boolean;
+  /** Short shop-style name, e.g. "Pleated wool trousers" (from AI tagging or a product lookup). */
+  name?: string | null;
+  /** Price as shown on the tag or product page, e.g. "199.00 AED". */
+  price?: string | null;
   /** AI studio product shot (opt-in; made by the user's Sara server with Google Gemini). */
   aiPhoto?: PhotoRef | null;
   /** True when `photo` was made from aiPhoto. */

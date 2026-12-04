@@ -121,7 +121,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.md }}>
-          <Numbered n={4} label={t('settings.lookup')} right={<Txt variant="small" muted>{lookupStatus}</Txt>} />
+          <Numbered n={4} label={t('settings.lookup')} right={<Txt variant="small" muted numberOfLines={1}>{lookupStatus}</Txt>} />
           <Toggle label={t('settings.lookupToggle')} value={s.lookupEnabled} onValueChange={(v) => app.updateSetting('lookupEnabled', v)} />
           <Txt variant="small" muted>
             {t('settings.lookupNote')}

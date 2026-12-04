@@ -1,18 +1,18 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Image as RNImage, PanResponder, View, type LayoutChangeEvent } from 'react-native';
+import { Image as RNImage, PanResponder, Pressable, View, type LayoutChangeEvent } from 'react-native';
 
 import type { CropRect } from '@/core/types';
 import { t } from '@/i18n';
 import { aiReady } from '@/services/ai';
 import { fileUri } from '@/services/photos';
 import { recognitionCapabilities } from '@/services/recognition';
-import { abandonDraft, analyzeDraft, commitPhoto, makeAiStudio, makeCutout } from '@/state/addflow';
+import { abandonDraft, addAllDetected, analyzeDraft, commitPhoto, keepWholePhoto, makeAiStudio, makeCutout, pickDetected } from '@/state/addflow';
 import { updateDraft, useDraft } from '@/state/draft';
 import { useApp } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Header, Loading, Screen, Txt } from '@/ui/components';
-import { space } from '@/ui/theme';
+import { fonts, space } from '@/ui/theme';
 
 const FULL: CropRect = { x: 0, y: 0, width: 1, height: 1 };
 const MIN = 0.12;
@@ -31,6 +31,7 @@ export default function AdjustPhoto() {
   const [cutError, setCutError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [allProgress, setAllProgress] = useState<{ done: number; total: number } | null>(null);
   const caps = recognitionCapabilities();
   const cropRef = useRef(crop);
 
@@ -51,7 +52,8 @@ export default function AdjustPhoto() {
       () => setFetchedSize({ path: sourcePath, width: 3, height: 4 }),
     );
   }, [sourcePath, hasKnown]);
-  const working = cutting || draft?.studio === 'working';
+  const detected = draft?.detected?.length ? draft.detected : null;
+  const working = cutting || draft?.studio === 'working' || draft?.detect === 'working' || !!allProgress;
 
   // Displayed image rect inside the box (contain).
   const rect = useMemo(() => {
@@ -72,6 +74,9 @@ export default function AdjustPhoto() {
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      // Keep the gesture: otherwise the sheet's swipe-down can steal it and close the screen mid-drag.
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
         start = cropRef.current;
       },
@@ -141,6 +146,36 @@ export default function AdjustPhoto() {
     }
   };
 
+  const pick = async (i: number) => {
+    setCutError(null);
+    setCrop(FULL);
+    setCutting(true);
+    try {
+      await pickDetected(app.settings, i);
+    } catch (e) {
+      setCutError((e as Error).message || 'error');
+    } finally {
+      setCutting(false);
+    }
+  };
+
+  const addAll = async () => {
+    setCutError(null);
+    setAllProgress({ done: 0, total: detected?.length ?? 0 });
+    try {
+      const n = await addAllDetected(app.settings, app.saveGarment, (done, total) => setAllProgress({ done, total }));
+      if (n) {
+        router.dismissTo('/closet');
+        return;
+      }
+      setCutError(t('photo.addAllFailed'));
+    } catch (e) {
+      setCutError((e as Error).message || 'error');
+    } finally {
+      setAllProgress(null);
+    }
+  };
+
   const next = async () => {
     setSaving(true);
     setSaveError(null);
@@ -178,7 +213,24 @@ export default function AdjustPhoto() {
         {sourcePath && rect ? (
           <Image source={{ uri: fileUri(sourcePath) }} style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.w, height: rect.h }} contentFit="fill" />
         ) : null}
-        {cr && rect && !working ? (
+        {detected && rect && !working
+          ? detected.map((d, i) => (
+              <Pressable
+                key={i}
+                onPress={() => pick(i)}
+                accessibilityRole="button"
+                accessibilityLabel={d.name || t('photo.piece')}
+                style={{ position: 'absolute', left: rect.left + d.box.x * rect.w, top: rect.top + d.box.y * rect.h, width: d.box.width * rect.w, height: d.box.height * rect.h, borderWidth: 2, borderColor: '#FFF', backgroundColor: 'rgba(255,255,255,0.12)' }}
+              >
+                <View style={{ position: 'absolute', left: -2, top: -2, maxWidth: '100%', backgroundColor: '#000', paddingHorizontal: 6, paddingVertical: 3 }}>
+                  <Txt variant="small" color="#FFF" numberOfLines={1} style={{ fontFamily: fonts.medium, fontSize: 11 }}>
+                    {`${i + 1}  ${d.name || t('photo.piece')}`}
+                  </Txt>
+                </View>
+              </Pressable>
+            ))
+          : null}
+        {cr && rect && !working && !detected ? (
           <>
             {/* dim outside the crop */}
             <View pointerEvents="none" style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.w, height: cr.top - rect.top, backgroundColor: 'rgba(0,0,0,0.45)' }} />
@@ -194,10 +246,21 @@ export default function AdjustPhoto() {
         ) : null}
         {working ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.bg }}>
-            <Loading label={t('photo.working')} />
+            <Loading label={allProgress ? t('photo.addingAll', { n: Math.min(allProgress.done + 1, allProgress.total), total: allProgress.total }) : draft.detect === 'working' ? t('photo.detecting') : t('photo.working')} />
           </View>
         ) : null}
       </View>
+      {detected ? (
+        <View style={{ padding: space.md, gap: space.sm }}>
+          <Txt variant="label">{t('photo.foundTitle', { n: detected.length })}</Txt>
+          <Txt variant="small" muted>
+            {t('photo.foundHint')}
+          </Txt>
+          {cutError ? <Banner tone="warn" text={cutError} /> : null}
+          <Button label={t('photo.addAll', { n: detected.length })} variant="primary" icon="plus" onPress={addAll} busy={!!allProgress} disabled={working} />
+          <Button label={t('photo.keepWhole')} variant="text" onPress={() => keepWholePhoto(app.settings)} disabled={working} />
+        </View>
+      ) : (
       <View style={{ padding: space.md, gap: space.sm }}>
         <Txt variant="small" muted>
           {t('photo.dragHint')}
@@ -219,6 +282,7 @@ export default function AdjustPhoto() {
         {saveError ? <Banner tone="error" text={t('review.saveFailed', { reason: saveError })} /> : null}
         <Button label={t('common.continue')} variant="primary" onPress={next} busy={saving} disabled={working} />
       </View>
+      )}
     </Screen>
   );
 }

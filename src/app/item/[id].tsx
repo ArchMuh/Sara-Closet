@@ -81,7 +81,14 @@ export default function ItemDetail() {
 
   return (
     <Screen>
-      <Header title={g.category ? tk('cat', g.category) : t('cat.unknown')} onBack={() => router.back()} right={mine ? <IconButton name="trash" label={t('item.delete')} onPress={remove} /> : null} />
+      <Header title={g.category ? tk('cat', g.category) : t('cat.unknown')} onBack={() => router.back()} right={
+          mine ? (
+            <>
+              <IconButton name="pencil" label={t('item.edit')} onPress={() => { startEditDraft(g); router.push('/add/review'); }} />
+              <IconButton name="trash" label={t('item.delete')} onPress={remove} />
+            </>
+          ) : null
+        } />
       <ScrollView contentContainerStyle={{ paddingBottom: space.xxl }}>
         <GarmentImage photo={g.photo} inset={0.1} style={{ width: '100%', aspectRatio: 1 / 1.25 }} label={describeGarment(g)} />
         <View style={{ padding: space.md, gap: space.md }}>
@@ -92,9 +99,10 @@ export default function ItemDetail() {
             <Txt variant="displaySm" style={{ textTransform: 'capitalize' }}>
               {g.category ? describeGarment(g) : t('closet.needsDetails')}
             </Txt>
-            {g.brand ? (
+            {g.name ? <Txt variant="body">{g.name}</Txt> : null}
+            {g.brand || g.price ? (
               <Txt variant="label" muted>
-                {g.brand}
+                {[g.brand, g.price].filter(Boolean).join(' · ')}
               </Txt>
             ) : null}
           </View>

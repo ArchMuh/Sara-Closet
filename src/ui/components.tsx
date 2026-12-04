@@ -68,7 +68,7 @@ export function Header({ title, onBack, right, backIcon = 'back' }: { title?: st
       <Txt variant="labelStrong" numberOfLines={1} accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
         {title ?? ''}
       </Txt>
-      <View style={[styles.headerSide, { alignItems: 'flex-end' }]}>{right}</View>
+      <View style={[styles.headerSide, { justifyContent: 'flex-end' }]}>{right}</View>
     </View>
   );
 }
@@ -173,10 +173,10 @@ export function Numbered({ n, label, right }: { n?: number; label: string; right
           |{String(n).padStart(2, '0')}|
         </Txt>
       ) : null}
-      <Txt variant="labelStrong" accessibilityRole="header" style={{ flex: 1 }}>
+      <Txt variant="labelStrong" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 0 }}>
         {label}
       </Txt>
-      {right}
+      <View style={{ flex: 1, alignItems: 'flex-end', minWidth: 0 }}>{right}</View>
     </View>
   );
 }

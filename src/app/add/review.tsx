@@ -253,6 +253,8 @@ export default function Review() {
                   </ChipRow>
                 </>
               ) : null}
+              <Field label={t('review.name')} value={g.name ?? ''} onChangeText={(v) => set({ name: v || null })} autoCapitalize="sentences" />
+              <Field label={t('review.price')} value={g.price ?? ''} onChangeText={(v) => set({ price: v || null })} autoCapitalize="none" />
               <Field label={t('review.brand')} value={g.brand ?? ''} onChangeText={(v) => set({ brand: v || null })} autoCapitalize="words" />
               <Field label={t('review.size')} value={g.size ?? ''} onChangeText={(v) => set({ size: v || null })} autoCapitalize="characters" />
               <Field label={t('review.material')} value={g.material ?? ''} onChangeText={(v) => set({ material: v || null })} />

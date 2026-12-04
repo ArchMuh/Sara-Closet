@@ -9,6 +9,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Network from 'expo-network';
 import { Image as RNImage } from 'react-native';
 
+import { DETECT_VOCAB, sanitizeDetected, type DetectedItem } from '../core/detect';
 import type { PhotoRef, Slot } from '../core/types';
 import { SAMPLE_ASSETS } from '../sample/assets';
 import { normalizeBaseUrl } from './lookup';
@@ -63,7 +64,7 @@ function friendly(status: number, message: string): AiError {
   return new AiError(message || `HTTP ${status}`, 'failed');
 }
 
-async function post(s: AiSettings, path: string, body: unknown): Promise<{ mimeType: string; data: string }> {
+async function postJson(s: AiSettings, path: string, body: unknown): Promise<Record<string, unknown>> {
   if (!s.aiPhotos) throw new AiError('AI photos are off', 'off');
   const base = normalizeBaseUrl(s.lookupUrl);
   if (!base) throw new AiError('No Sara server is set in Settings', 'noServer');
@@ -82,13 +83,9 @@ async function post(s: AiSettings, path: string, body: unknown): Promise<{ mimeT
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
-    const json = (await res.json().catch(() => ({}))) as { image?: { mimeType?: unknown; data?: unknown }; error?: unknown };
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw friendly(res.status, typeof json.error === 'string' ? json.error.slice(0, 300) : '');
-    const img = json.image;
-    if (!img || typeof img.data !== 'string' || !/^image\/(png|jpeg|webp)$/.test(String(img.mimeType))) {
-      throw new AiError('The server returned no image', 'failed');
-    }
-    return { mimeType: String(img.mimeType), data: img.data };
+    return json;
   } catch (e) {
     if (e instanceof AiError) throw e;
     if ((e as Error).name === 'AbortError') throw new AiError('Timed out. Try again.', 'failed');
@@ -96,6 +93,14 @@ async function post(s: AiSettings, path: string, body: unknown): Promise<{ mimeT
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function post(s: AiSettings, path: string, body: unknown): Promise<{ mimeType: string; data: string }> {
+  const img = (await postJson(s, path, body)).image as { mimeType?: unknown; data?: unknown } | undefined;
+  if (!img || typeof img.data !== 'string' || !/^image\/(png|jpeg|webp)$/.test(String(img.mimeType))) {
+    throw new AiError('The server returned no image', 'failed');
+  }
+  return { mimeType: String(img.mimeType), data: img.data };
 }
 
 /** Writes the returned image to a temporary JPEG and returns its URI. */
@@ -133,3 +138,12 @@ export async function aiTryOn(s: AiSettings, items: { slot: Slot; label: string;
   const out = await post(s, '/v1/tryon', { items: payload, person });
   return saveTemp(out, 'ai-tryon');
 }
+
+/** Finds and tags every piece in a photo (cheap text model; a fraction of a cent per photo). */
+export async function aiAnalyze(s: AiSettings, uri: string): Promise<DetectedItem[]> {
+  const image = await encode(uri, 1024);
+  const json = await postJson(s, '/v1/analyze', { image, vocab: DETECT_VOCAB });
+  return sanitizeDetected(json);
+}
+
+export { detectedToGarment, sanitizeDetected, type DetectedItem } from '../core/detect';

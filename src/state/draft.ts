@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { GarmentSuggestions } from '../core/suggestions';
 import type { CropRect, Garment } from '../core/types';
+import type { DetectedItem } from '../services/ai';
 
 export interface Draft {
   id: string;
@@ -27,6 +28,9 @@ export interface Draft {
   useAi?: boolean;
   /** Why the AI studio photo failed, shown once. */
   aiError?: string | null;
+  /** AI detection of the pieces in a new photo: running, or the pieces found when there are several. */
+  detect?: 'working' | null;
+  detected?: DetectedItem[] | null;
   crop: CropRect | null;
   displayPath: string | null;
   suggestions: GarmentSuggestions | null;

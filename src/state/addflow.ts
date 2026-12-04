@@ -5,8 +5,8 @@
 import { CONFIDENT, type GarmentSuggestions } from '../core/suggestions';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
 import type { Garment } from '../core/types';
-import { aiReady, aiStudioPhoto, type AiSettings } from '../services/ai';
-import { deleteItemFiles, fileExists, fileUri, importAiPhoto, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
+import { aiAnalyze, aiReady, aiStudioPhoto, detectedToGarment, type AiSettings, type DetectedItem } from '../services/ai';
+import { cropToTemp, deleteItemFiles, fileExists, fileUri, importAiPhoto, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
 import { analyzeGarmentPhoto } from '../services/recognition';
 import { SaraVision } from '../../modules/sara-vision';
 import { emptyGarment, getDraft, newItemId, setDraft, updateDraft, updateDraftGarment, type Draft } from './draft';
@@ -30,7 +30,8 @@ export async function startNewDraft(sourceUri: string, ai?: AiSettings): Promise
     base: null,
   };
   setDraft(d);
-  autoStudio(d.id, ai);
+  if (ai && aiReady(ai)) autoDetect(d.id, ai);
+  else autoStudio(d.id, ai);
   return d;
 }
 
@@ -121,7 +122,7 @@ export async function makeAiStudio(ai: AiSettings, label?: string | null): Promi
  * Studio look by default. With AI photos on, the photo becomes an AI product shot; otherwise (or if that
  * fails) its background is removed on-device and it is framed on white. Failing both, the original is used.
  */
-function autoStudio(id: string, ai?: AiSettings) {
+function autoStudio(id: string, ai?: AiSettings, label?: string | null) {
   const useAi = !!ai && aiReady(ai);
   const onDevice = SaraVision.capabilities().backgroundRemoval;
   if (!useAi && !onDevice) return;
@@ -131,7 +132,7 @@ function autoStudio(id: string, ai?: AiSettings) {
     let aiError: string | null = null;
     if (useAi) {
       try {
-        await makeAiStudio(ai!);
+        await makeAiStudio(ai!, label);
         if (same()) updateDraft({ studio: null });
         return;
       } catch (e) {
@@ -146,6 +147,109 @@ function autoStudio(id: string, ai?: AiSettings) {
       if (same()) updateDraft({ studio: 'failed', useCutout: false, useAi: false, aiError });
     }
   })();
+}
+
+/** Fills only the fields the user hasn't set from an AI detection. */
+function fillFromDetected(g: Garment, d: DetectedItem): Partial<Garment> {
+  const patch: Partial<Garment> = {};
+  for (const [k, v] of Object.entries(detectedToGarment(d)) as [keyof Garment, unknown][]) {
+    const cur = g[k];
+    const empty = cur == null || (Array.isArray(cur) && !cur.length);
+    const has = v != null && !(Array.isArray(v) && !v.length);
+    if (empty && has) (patch as Record<string, unknown>)[k] = v;
+  }
+  return patch;
+}
+
+/**
+ * With AI on, a new photo is first scanned for pieces (a fraction of a cent). One piece: its details are
+ * filled in and the studio shot is made. Several: the photo screen shows them so the user picks one or all.
+ */
+function autoDetect(id: string, ai: AiSettings) {
+  updateDraft({ detect: 'working' });
+  const same = () => getDraft()?.id === id;
+  (async () => {
+    let items: DetectedItem[] = [];
+    try {
+      const d = getDraft();
+      if (d) items = await aiAnalyze(ai, fileUri(d.originalPath));
+    } catch {
+      /* detection is a convenience; carry on with the plain studio photo */
+    }
+    if (!same()) return;
+    if (items.length > 1) {
+      updateDraft({ detect: null, detected: items });
+      return;
+    }
+    updateDraft({ detect: null, detected: null });
+    if (items.length === 1) updateDraftGarment(fillFromDetected(getDraft()!.garment, items[0]));
+    autoStudio(id, ai, items[0]?.name);
+  })();
+}
+
+/** The user picked one of several detected pieces: crop to it, fill its details, make its studio shot. */
+export async function pickDetected(ai: AiSettings, index: number): Promise<void> {
+  const d = getDraft();
+  const item = d?.detected?.[index];
+  if (!d || !item) return;
+  const tmp = await cropToTemp(fileUri(d.originalPath), item.box);
+  const orig = await importOriginal(d.id, tmp);
+  if (getDraft()?.id !== d.id) return;
+  updateDraft({ originalPath: orig.path, originalSize: { width: orig.width, height: orig.height }, detected: null, cutoutPath: null, cutoutSize: undefined, useCutout: false, aiPath: null, aiSize: undefined, useAi: false, aiError: null, crop: null });
+  updateDraftGarment({ ...fillFromDetected(d.garment, item), photo: { kind: 'file', path: orig.path }, originalPhoto: { kind: 'file', path: orig.path } });
+  autoStudio(d.id, ai, item.name);
+}
+
+/** Ignore the detection and keep the whole photo as one piece. */
+export function keepWholePhoto(ai: AiSettings) {
+  const d = getDraft();
+  if (!d) return;
+  updateDraft({ detected: null });
+  autoStudio(d.id, ai);
+}
+
+/**
+ * Saves every detected piece as its own wardrobe item, each cropped from the photo with its details filled
+ * and (when the AI shot works) a studio photo. Returns how many were saved.
+ */
+export async function addAllDetected(ai: AiSettings, save: (g: Garment) => Promise<void>, onProgress: (done: number, total: number) => void): Promise<number> {
+  const d = getDraft();
+  const items = d?.detected ?? [];
+  if (!d || !items.length) return 0;
+  const source = fileUri(d.originalPath);
+  let saved = 0;
+  for (let i = 0; i < items.length; i++) {
+    onProgress(i, items.length);
+    const item = items[i];
+    const id = newItemId();
+    try {
+      const orig = await importOriginal(id, await cropToTemp(source, item.box));
+      let ai_: { path: string } | null = null;
+      try {
+        ai_ = await importAiPhoto(id, await aiStudioPhoto(ai, fileUri(orig.path), item.name));
+      } catch {
+        /* keep the cropped photo if the studio shot fails */
+      }
+      const display = await renderDisplay(id, ai_ ? ai_.path : orig.path, null);
+      const now = new Date().toISOString();
+      const g: Garment = {
+        ...emptyGarment(id, orig.path),
+        ...detectedToGarment(item),
+        photo: { kind: 'file', path: display },
+        aiPhoto: ai_ ? { kind: 'file', path: ai_.path } : null,
+        aiStudio: !!ai_,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await save(g);
+      saved++;
+    } catch {
+      deleteItemFiles(id);
+    }
+  }
+  onProgress(items.length, items.length);
+  if (saved) abandonDraft();
+  return saved;
 }
 
 /** Renders the display image from the current crop/cut-out choice. */
