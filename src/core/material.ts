@@ -118,7 +118,9 @@ export function materialCompat(a: MaterialInfo, b: MaterialInfo, layerIsHeavy = 
   const weights = [a.weight, b.weight];
   if (weights.includes('light') && weights.includes('heavy')) {
     // A wool coat over a silk blouse is normal; linen trousers with a chunky sweater are not.
-    if (layerIsHeavy) return 0.7;
+    // Linen is strictly warm-weather: even a wool coat over it reads as mixed seasons.
+    const summerOnly = (m: MaterialInfo) => m.id === 'linen' || m.id === 'seersucker';
+    if (layerIsHeavy && !summerOnly(a) && !summerOnly(b)) return 0.7;
     return a.register === 'luxe' || b.register === 'luxe' ? 0.55 : 0.4;
   }
   if (a.texture === 'technical' || b.texture === 'technical') return a.texture === b.texture ? 0.75 : 0.6;

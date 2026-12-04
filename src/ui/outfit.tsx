@@ -36,6 +36,20 @@ export function aiLabel(g: Garment): string {
   return fabric && !withColor.toLowerCase().includes(fabric.toLowerCase()) ? `${withColor}, ${fabric}` : withColor;
 }
 
+/**
+ * An English search for looks like this one ("white linen shirt beige trousers loafers outfit"), for
+ * Pinterest and similar inspiration sites. Built from tags only; nothing else leaves the phone.
+ */
+export function inspirationQuery(items: Partial<Record<Slot, string>>, closet: Garment[]): string {
+  const words = (id: string | null | undefined) => (id ?? '').replace(/([A-Z])/g, ' $1').toLowerCase();
+  const order: Slot[] = ['outerwear', 'top', 'dress', 'bottom', 'shoes'];
+  const parts = order
+    .map((slot) => closet.find((g) => g.id === items[slot]))
+    .filter((g): g is Garment => !!g)
+    .map((g) => [words(g.primaryColor), MATERIAL_BY_ID[g.material ?? ''] ? g.material : '', words(g.subcategory ?? g.category)].filter(Boolean).join(' '));
+  return parts.length ? `${parts.join(' ')} outfit` : '';
+}
+
 function reasonText(r: Reason, byId: Map<string, Garment>): string {
   const p = r.params;
   const item = (id?: string) => describeGarment(id ? byId.get(id) : undefined);
@@ -58,6 +72,8 @@ function reasonText(r: Reason, byId: Map<string, Garment>): string {
       return t('reason.weatherFit', { weather: tk('weather', p.weather).toLowerCase() });
     case 'occasionFit':
       return t('reason.occasionFit', { occasion: tk('occasion', p.occasion).toLowerCase() });
+    case 'lookFormula':
+      return tk('look', p.look);
     case 'fabricPair':
       return t('reason.fabricPair', { fa: tk('fabric', p.fa).toLowerCase(), fb: tk('fabric', p.fb).toLowerCase() });
     case 'fabricWeather':

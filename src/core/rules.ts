@@ -59,6 +59,11 @@ export const RULES = {
   recentDays: 7,
   /** Weather-fit penalty per piece in a fabric wrong for the weather (linen in the cold, wool in the heat). */
   offSeasonFabricPenalty: 0.12,
+  /** Fabric pairs scoring at or below this clash (linen with wool); each costs the outfit the penalty. */
+  fabricClashAt: 0.4,
+  fabricClashPenalty: 0.15,
+  /** Bonus for following a proven outfit formula (see looks.ts). */
+  lookBonus: 0.05,
   /** Bonus when a warm layer is included in cool weather. */
   layerBonus: 0.05,
   /** Accessories are only added when they fit at least this well. */

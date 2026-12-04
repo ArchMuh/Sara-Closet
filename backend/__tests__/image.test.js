@@ -66,6 +66,7 @@ describe('prompts', () => {
     expect(p).toMatch(/outerwear as the single outermost layer/);
     expect(p).toMatch(/no extra t-shirt/);
     expect(p).not.toMatch(/modesty/);
+    expect(p).toMatch(/true real-world size/);
     expect(layeringRules([{ slot: 'top' }, { slot: 'bottom' }])).not.toMatch(/outermost/);
   });
   it('strips prompt-injection characters from labels', () => {

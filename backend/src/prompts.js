@@ -22,6 +22,7 @@ function layeringRules(items) {
     rules.push(`Layering from the body outwards: first the ${has('dress') ? 'dress' : 'top'}, then the outerwear as the single outermost layer, worn open so the ${has('dress') ? 'dress' : 'top'} underneath is clearly visible at the front. Only the outerwear's own sleeves show on the arms.`);
   }
   rules.push('Wear exactly the listed items: no extra t-shirt, shirt, jacket, scarf or other garment that is not listed.');
+  rules.push('Keep every item at its true real-world size and proportions relative to the body. The reference photos are cropped to fill the frame, so do NOT judge size from how big an item looks in its photo: judge it from its own details (handle and strap length, strap width, hardware, buttons, zips, stitching, logo size). A small or mini bag stays small, a clutch stays clutch-sized; never enlarge or shrink bags, shoes, jewellery, belts, hats or eyewear, and keep each garment\'s own length and fit.');
   return rules.join(' ');
 }
 

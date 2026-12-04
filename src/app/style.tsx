@@ -1,6 +1,7 @@
 import { uuid } from 'expo';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
@@ -11,7 +12,7 @@ import { t, tk } from '@/i18n';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Numbered, Screen, Toggle, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
-import { Collage, describeGarment, reasonSentence } from '@/ui/outfit';
+import { Collage, describeGarment, inspirationQuery, reasonSentence } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
 /** Looks shown at a time; "Show more" adds the next page. */
@@ -266,6 +267,15 @@ export default function StyleScreen() {
                   ) : null}
                 </View>
                 <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source } })} />
+                <Button
+                  label={t('style.inspiration')}
+                  icon="search"
+                  variant="text"
+                  onPress={() => {
+                    const q = inspirationQuery(look.items, closet);
+                    if (q) WebBrowser.openBrowserAsync(`https://www.pinterest.com/search/pins/?q=${encodeURIComponent(q)}`).catch(() => undefined);
+                  }}
+                />
               </View>
             </View>
           );

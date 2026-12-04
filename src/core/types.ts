@@ -125,7 +125,8 @@ export type ReasonCode =
   | 'styleMatch'
   | 'dressLed'
   | 'fabricPair'
-  | 'fabricWeather';
+  | 'fabricWeather'
+  | 'lookFormula';
 
 export interface Reason {
   code: ReasonCode;

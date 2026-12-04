@@ -12,6 +12,7 @@
  * Every returned item id is verified to exist in the provided closet.
  */
 import { hueDistance, isNeutral } from './color';
+import { matchLook } from './looks';
 import { materialCompat, materialOf, materialOffSeason, materialSuitsWeather, type MaterialInfo } from './material';
 import { RULES } from './rules';
 import { CATEGORY_DEFAULTS, SUBCATEGORY_BY_ID } from './taxonomy';
@@ -223,14 +224,29 @@ export function scoreOutfit(items: Effective[], req: StyleRequest, lockedIds: Se
     if (layer && req.weather === 'cool') bonus += RULES.layerBonus;
   }
 
+  // Fabric clashes (linen with wool, satin with fleece…) are a real styling mistake, not a matter of taste:
+  // on top of the pair score, each one costs the whole outfit.
+  const clothes = items.filter((e) => ['top', 'bottom', 'dress', 'outerwear'].includes(e.g.category!));
+  for (let i = 0; i < clothes.length; i++) {
+    for (let j = i + 1; j < clothes.length; j++) {
+      const f = fabricCompat(clothes[i], clothes[j]);
+      if (f != null && f <= RULES.fabricClashAt) penalty += RULES.fabricClashPenalty;
+    }
+  }
+
+  // Proven outfit formulas (Parisian stripes and jeans, off-duty leather jacket, quiet-luxury knits…).
+  const look = matchLook(items.map((e) => ({ g: e.g, materialId: e.material?.id ?? null })));
+  if (look) bonus += RULES.lookBonus;
+
   const ow = RULES.outfitWeights;
   const score = Math.max(0, pairs * ow.pairs + occasion * ow.occasion + weather * ow.weather + bonus - penalty);
 
-  return { score: Math.round(score * 10000) / 100, reasons: explain(items, req, { occasion, weather }) };
+  return { score: Math.round(score * 10000) / 100, reasons: explain(items, req, { occasion, weather, look: look?.id ?? null }) };
 }
 
-function explain(items: Effective[], req: StyleRequest, fits: { occasion: number; weather: number }): Reason[] {
+function explain(items: Effective[], req: StyleRequest, fits: { occasion: number; weather: number; look: string | null }): Reason[] {
   const reasons: Reason[] = [];
+  if (fits.look) reasons.push({ code: 'lookFormula', params: { look: fits.look }, weight: 0.9 });
   const by = (slot: Slot) => items.find((e) => e.g.category === slot)?.g;
   const dress = by('dress');
   const top = by('top');
