@@ -128,8 +128,8 @@ AI is **off by default**. The user turns on *AI photos* in Settings and enters t
 | AI stylist pass | `/v1/stylist` | `gemini-3.1-flash-lite` | tags of ≤ 20 outfits (text only) | ≈ $0.001 |
 | Find and tag pieces | `/v1/analyze` | `gemini-3.1-flash-lite` | one photo (resized) + the app's tag vocabulary | ≈ $0.001 |
 | Studio product shot | `/v1/studio` | `gemini-3.1-flash-lite-image` | one photo, name, cut note, fabric | ≈ $0.034 |
-| Outfit on a model | `/v1/tryon` | `gemini-3.1-flash-image` | each piece's photo + a short label | ≈ $0.045 |
-| Outfit on me | `/v1/tryon` (`person: "me"`) | `gemini-3.1-flash-image` | face close-up (1024 px), ≤ 2 body photos (1536 px), the pieces | ≈ $0.045 |
+| Outfit on a model | `/v1/tryon` | `gemini-3.1-flash-image` | each piece's photo + a short label | ≈ $0.07 |
+| Outfit on me | `/v1/tryon` (`person: "me"`) | `gemini-3.1-flash-image` | face close-up (1024 px), ≤ 2 body photos (1536 px), the pieces | ≈ $0.07 |
 
 - **Model choice:** models are set by the env vars `GEMINI_IMAGE_MODEL`, `GEMINI_TEXT_MODEL` and `GEMINI_IDENTITY_MODEL`. Try-on uses the higher-fidelity model because, in side-by-side tests, the lite model dropped or invented small details such as bag hardware and handles. `gemini-3-pro-image` (≈ 13¢) is the stronger option if identity or detail still falls short.
 - **Prompts:** all in `backend/src/prompts.js`, unit-tested. User-supplied labels are stripped of characters that could inject instructions.
@@ -298,8 +298,8 @@ See `backend/.env.example`. Never commit `.env`. In the app, Settings → *Sara 
 ## 11. Costs
 
 - **Free on every plan:** the closet, outfit engine, look formulas, fabric matching, barcode lookup (trial endpoint) and on-device vision.
-- **Per AI image:** about $0.034 (studio) or $0.045 (try-on). Tagging a photo costs about $0.001.
-- **Example:** building a 300-piece closet with studio shots costs about $10. A further 100 try-on looks cost about $4.50.
+- **Per AI image:** about $0.034 (studio, lite model) or about $0.07 (try-on, higher-fidelity model). Measured: a try-on returns about 1,120 image output tokens at 848×1264, so the cost is driven by output tokens, not by how many photos are sent. Tagging a photo or a stylist pass costs about $0.001.
+- **Example:** building a 300-piece closet with studio shots costs about $10. A further 100 try-on looks cost about $7.
 - Exact prices depend on Google's current Gemini pricing. Check them before setting plan prices.
 
 ---
