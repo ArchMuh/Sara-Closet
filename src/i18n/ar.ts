@@ -222,6 +222,8 @@ export const ar: Partial<Record<StringKey, string>> = {
   'style.look': 'إطلالة',
   'style.saveLook': 'حفظ الإطلالة',
   'style.saved': 'محفوظة',
+  'style.showMore': 'اعرض {n} إطلالات أخرى',
+  'style.allShown': 'هذه كل الإطلالات المختلفة ({n}) من خزانتك. أضف قطعاً أكثر لإطلالات أكثر.',
   'style.wornToday': 'لبستها اليوم',
   'style.rebuild': 'إعادة التنسيق حول القطع المثبتة',
   'style.incomplete': 'إطلالة ناقصة',

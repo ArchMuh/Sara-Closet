@@ -412,8 +412,11 @@ function differs(a: Candidate, b: Candidate, lockedIds: Set<string>, min: number
   return diff >= Math.min(min, Math.max(1, fa.size));
 }
 
+/** Most outfits one request can return; each one has a different top+bottom or dress. */
+export const MAX_OUTFITS = 50;
+
 export function generateOutfits(closet: Garment[], req: StyleRequest = {}): StyleResult {
-  const max = Math.max(1, Math.min(3, req.maxOutfits ?? 3));
+  const max = Math.max(1, Math.min(MAX_OUTFITS, req.maxOutfits ?? 3));
   const skippedUncategorized = closet.filter((g) => !g.category).length;
   const ctx = buildContext(closet, req);
   if ('error' in ctx) {

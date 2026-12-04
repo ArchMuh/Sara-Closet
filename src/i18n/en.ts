@@ -241,6 +241,8 @@ export const en = {
   'style.noSwap': 'No other {slot} fits this look.',
   'style.saveLook': 'Save look',
   'style.saved': 'Saved',
+  'style.showMore': 'Show {n} more looks',
+  'style.allShown': 'That’s all {n} different looks from your closet. Add more pieces for more.',
   'style.wornToday': 'Worn today',
   'style.wornLogged': 'Logged',
   'style.rebuild': 'Rebuild around locked pieces',

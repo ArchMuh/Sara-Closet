@@ -24,7 +24,7 @@ export function TodayLooks() {
   const { width } = useWindowDimensions();
   const cardW = width - space.md * 2;
   const closet = app.closetFor('mine');
-  const result = useMemo(() => generateOutfits(closet, { maxOutfits: 3 }), [closet]);
+  const result = useMemo(() => generateOutfits(closet, { maxOutfits: 10 }), [closet]);
   const looks = result.outfits.filter((l) => l.key && l.complete);
   const [saved, setSaved] = useState<Record<string, true>>({});
   const [worn, setWorn] = useState<Record<string, true>>({});

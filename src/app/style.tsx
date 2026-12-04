@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
-import { evaluateOutfit, generateOutfits, swapOptions } from '@/core/engine';
+import { MAX_OUTFITS, evaluateOutfit, generateOutfits, swapOptions } from '@/core/engine';
 import { bandForTemperature } from '@/core/rules';
 import type { CoverageLevel, Occasion, OutfitSuggestion, Slot, StyleRequest, StyleResult, WeatherBand } from '@/core/types';
 import { t, tk } from '@/i18n';
@@ -13,6 +13,9 @@ import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Numbered, Scree
 import { Icon } from '@/ui/icons';
 import { Collage, describeGarment, reasonSentence } from '@/ui/outfit';
 import { space } from '@/ui/theme';
+
+/** Looks shown at a time; "Show more" adds the next page. */
+const PAGE = 10;
 
 const OCCASIONS: Occasion[] = ['everyday', 'work', 'date', 'formal', 'active', 'lounge'];
 const WEATHER: WeatherBand[] = ['cold', 'cool', 'mild', 'warm', 'hot'];
@@ -35,10 +38,11 @@ export default function StyleScreen() {
   const [edited, setEdited] = useState<{ base: StyleResult; looks: OutfitSuggestion[]; swapIdx: Record<string, number>; note: string | null } | null>(null);
   const [savedKeys, setSavedKeys] = useState<Record<string, string>>({});
   const [wornKeys, setWornKeys] = useState<Set<string>>(new Set());
+  const [shown, setShown] = useState(PAGE);
 
   const closet = app.closetFor(source);
   const req: StyleRequest = useMemo(
-    () => ({ anchorId: params.anchor, locked, occasion, weather, coverage, noHeels, maxOutfits: 3 }),
+    () => ({ anchorId: params.anchor, locked, occasion, weather, coverage, noHeels, maxOutfits: MAX_OUTFITS }),
     [params.anchor, locked, occasion, weather, coverage, noHeels],
   );
   const result = useMemo(() => generateOutfits(closet, req), [closet, req]);
@@ -106,7 +110,8 @@ export default function StyleScreen() {
     setWornKeys(new Set([...wornKeys, look.key]));
   };
 
-  const realLooks = looks.filter((l) => l.key);
+  const allLooks = looks.filter((l) => l.key);
+  const realLooks = allLooks.slice(0, shown);
   const errors = looks.filter((l) => !l.key).flatMap((l) => l.warnings);
   const filterCount = [occasion, weather, coverage !== 'any' ? coverage : undefined, noHeels || undefined].filter(Boolean).length;
 
@@ -265,6 +270,15 @@ export default function StyleScreen() {
             </View>
           );
         })}
+        {allLooks.length > realLooks.length ? (
+          <View style={{ paddingHorizontal: space.md }}>
+            <Button label={t('style.showMore', { n: Math.min(PAGE, allLooks.length - realLooks.length) })} icon="plus" onPress={() => setShown((n) => n + PAGE)} />
+          </View>
+        ) : realLooks.length > 3 ? (
+          <Txt variant="small" muted style={{ paddingHorizontal: space.md, textAlign: 'center' }}>
+            {t('style.allShown', { n: realLooks.length })}
+          </Txt>
+        ) : null}
       </ScrollView>
     </Screen>
   );

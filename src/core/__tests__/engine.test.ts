@@ -284,3 +284,17 @@ describe('misc', () => {
     expect(effective(garment({ category: 'top', subcategory: 'tshirt' })).formality).toBeLessThan(2);
   });
 });
+
+describe('many outfits', () => {
+  it('returns more than three different looks when the closet allows it', () => {
+    const tops = ['white', 'black', 'navy', 'grey', 'beige', 'blue'].map((c, i) => garment({ id: `t${i}`, category: 'top', subcategory: 'tshirt', primaryColor: c }));
+    const bottoms = ['blue', 'black', 'beige', 'grey'].map((c, i) => garment({ id: `b${i}`, category: 'bottom', subcategory: 'trousers', primaryColor: c }));
+    const shoes = [garment({ id: 's0', category: 'shoes', subcategory: 'sneakers', primaryColor: 'white' })];
+    const closet = [...tops, ...bottoms, ...shoes];
+    const r = generateOutfits(closet, { today: TODAY, maxOutfits: 50 });
+    expect(r.outfits.length).toBeGreaterThan(10);
+    expectAllInCloset(closet, r.outfits);
+    const cores = r.outfits.map((o) => `${o.items.top}+${o.items.bottom}`);
+    expect(new Set(cores).size).toBe(cores.length); // every look is a different top+bottom
+  });
+});
