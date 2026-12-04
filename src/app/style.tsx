@@ -8,7 +8,9 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { MAX_OUTFITS, evaluateOutfit, generateOutfits, swapOptions } from '@/core/engine';
 import { bandForTemperature } from '@/core/rules';
 import type { CoverageLevel, Occasion, OutfitSuggestion, Slot, StyleRequest, StyleResult, WeatherBand } from '@/core/types';
-import { t, tk } from '@/i18n';
+import { applyRerank, type RerankedOutfit, type RerankResponse } from '@/core/rerank';
+import { getLang, t, tk } from '@/i18n';
+import { aiReady, aiStylist } from '@/services/ai';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Numbered, Screen, Toggle, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
@@ -40,6 +42,10 @@ export default function StyleScreen() {
   const [savedKeys, setSavedKeys] = useState<Record<string, string>>({});
   const [wornKeys, setWornKeys] = useState<Set<string>>(new Set());
   const [shown, setShown] = useState(PAGE);
+  // The AI stylist's ranking and notes belong to one generation, like swaps.
+  const [stylist, setStylist] = useState<{ base: StyleResult; rerank: RerankResponse } | null>(null);
+  const [stylistBusy, setStylistBusy] = useState(false);
+  const [stylistError, setStylistError] = useState<string | null>(null);
 
   const closet = app.closetFor(source);
   const req: StyleRequest = useMemo(
@@ -68,7 +74,10 @@ export default function StyleScreen() {
     });
   };
 
-  const swap = (lookIndex: number, slot: Slot) => {
+  // Looks are addressed by key: the AI stylist may show them in a different order than the engine made them.
+  const swap = (shownLook: OutfitSuggestion, slot: Slot) => {
+    const lookIndex = looks.findIndex((l) => l.key === shownLook.key);
+    if (lookIndex < 0) return;
     const look = looks[lookIndex];
     const opts = swapOptions(closet, req, look.items, slot);
     if (!opts.length) {
@@ -79,6 +88,12 @@ export default function StyleScreen() {
     const i = (swapIdx[k] ?? -1) + 1;
     const nextId = opts[i % opts.length];
     const updated = evaluateOutfit(closet, req, { ...look.items, [slot]: nextId });
+    // Keep a swapped look where the stylist ranked it; its note described the old pieces, so drop it.
+    if (stylist && stylist.base === result) {
+      const { order, explanations = {} } = stylist.rerank;
+      const { [look.key]: _old, ...rest } = explanations;
+      setStylist({ base: result, rerank: { order: order.map((k) => (k === look.key ? updated.key : k)), explanations: rest } });
+    }
     setEdited({
       base: result,
       looks: looks.map((l, j) => (j === lookIndex ? { ...updated, warnings: look.warnings } : l)),
@@ -111,7 +126,25 @@ export default function StyleScreen() {
     setWornKeys(new Set([...wornKeys, look.key]));
   };
 
-  const allLooks = looks.filter((l) => l.key);
+  const styled = stylist && stylist.base === result ? stylist.rerank : null;
+  const baseLooks = looks.filter((l) => l.key);
+  const allLooks = styled ? applyRerank(baseLooks, styled, new Set(closet.map((g) => g.id))) : baseLooks;
+  const canStyle = aiReady(app.settings) && baseLooks.length >= 2;
+
+  const askStylist = async () => {
+    setStylistBusy(true);
+    setStylistError(null);
+    try {
+      const rerank = await aiStylist(app.settings, baseLooks, closet, req, getLang() === 'ar' ? 'ar' : 'en');
+      setStylist({ base: result, rerank });
+      setShown(PAGE);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    } catch (e) {
+      setStylistError((e as Error).message || t('style.stylistFailed'));
+    } finally {
+      setStylistBusy(false);
+    }
+  };
   const realLooks = allLooks.slice(0, shown);
   const errors = looks.filter((l) => !l.key).flatMap((l) => l.warnings);
   const filterCount = [occasion, weather, coverage !== 'any' ? coverage : undefined, noHeels || undefined].filter(Boolean).length;
@@ -206,6 +239,22 @@ export default function StyleScreen() {
           ) : null}
         </View>
 
+        {canStyle ? (
+          <View style={{ paddingHorizontal: space.md, marginTop: space.lg, gap: space.xs }}>
+            <Button
+              label={styled ? t('style.stylistDone') : t('style.askStylist')}
+              icon={styled ? 'check' : 'sparkle'}
+              variant={styled ? 'outline' : 'primary'}
+              onPress={askStylist}
+              busy={stylistBusy}
+              disabled={!!styled}
+            />
+            <Txt variant="small" muted>
+              {stylistError ?? t('style.stylistNote')}
+            </Txt>
+          </View>
+        ) : null}
+
         {realLooks.map((look, i) => {
           const missingText = look.missing.map((m) => t(`style.missing.${m}`)).join(', ');
           const sentence = reasonSentence(look.reasons, closet);
@@ -227,7 +276,7 @@ export default function StyleScreen() {
                   return (
                     <>
                       <Pressable
-                        onPress={() => swap(i, slot)}
+                        onPress={() => swap(look, slot)}
                         disabled={params.anchor === id || locked[slot] === id}
                         accessibilityRole="button"
                         accessibilityLabel={t('style.swap', { item: name })}
@@ -250,6 +299,11 @@ export default function StyleScreen() {
               />
               <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
                 {sentence ? <Txt variant="body">{sentence}</Txt> : null}
+                {(look as RerankedOutfit).modelExplanation ? (
+                  <Txt variant="body" muted>
+                    {t('style.stylistSays', { note: (look as RerankedOutfit).modelExplanation! })}
+                  </Txt>
+                ) : null}
                 {!look.complete && missingText ? (
                   <Txt variant="body" color={c.accent}>
                     {t('style.missingLine', { list: missingText })}

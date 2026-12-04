@@ -11,7 +11,9 @@ import { Image as RNImage } from 'react-native';
 
 import { DETECT_VOCAB, sanitizeDetected, type DetectedItem } from '../core/detect';
 import { materialOf } from '../core/material';
-import type { PhotoRef, Slot } from '../core/types';
+import type { RerankResponse } from '../core/rerank';
+import { buildStylistRequest, parseStylistResponse } from '../core/stylist';
+import type { Garment, OutfitSuggestion, PhotoRef, Slot, StyleRequest } from '../core/types';
 import { SAMPLE_ASSETS } from '../sample/assets';
 import { canMakeAiImage, chargeAiImage } from '../state/billing';
 import { normalizeBaseUrl } from './lookup';
@@ -177,6 +179,16 @@ export async function aiAnalyze(s: AiSettings, uri: string): Promise<DetectedIte
   const image = await encode(uri, 1024);
   const json = await postJson(s, '/v1/analyze', { image, vocab: DETECT_VOCAB });
   return sanitizeDetected(json);
+}
+
+/**
+ * AI stylist pass over the engine's best outfits. Sends text tags only (no photos, no closet ids) and
+ * costs a fraction of a cent, so it doesn't use AI image credits. Returns a validated rerank.
+ */
+export async function aiStylist(s: AiSettings, looks: OutfitSuggestion[], closet: Garment[], req: StyleRequest, lang: 'en' | 'ar'): Promise<RerankResponse> {
+  const { payload, keyById } = buildStylistRequest(looks, closet, req, lang);
+  if (payload.outfits.length < 2) throw new AiError('Need at least two outfits', 'failed');
+  return parseStylistResponse(await postJson(s, '/v1/stylist', payload), keyById);
 }
 
 export { detectedToGarment, sanitizeDetected, type DetectedItem } from '../core/detect';

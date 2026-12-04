@@ -41,6 +41,7 @@ A photo-first AI wardrobe stylist for iOS and Android. You photograph your cloth
 | **Outfit suggestions** | A local, deterministic engine (no network, no cost). You can filter by occasion, weather (band or typed °C), coverage and *no heels*. It shows up to **50** genuinely different outfits, 10 at a time with **Show more**. Each comes with a one-sentence reason. You can lock a piece, swap one piece, save a look or mark it worn. When a look can't be completed, it shows the best partial outfit and what's missing. See [§3](#3-the-outfit-engine). |
 | **Proven look formulas** | 24 well-known outfit formulas, such as the Parisian stripes with jeans, the off-duty leather jacket, quiet-luxury knits, silk with denim, summer linen, and trench with denim. Outfits that follow one score higher and name it. |
 | **Fabric matching** | Fabric changes warmth, formality and pairing. Clashes (linen with wool, satin with fleece, denim on denim) are penalised hard, and classic mixes (silk with denim, cashmere with leather) are rewarded. Linen is never paired with wool, not even under a coat. |
+| **AI stylist pass** | **Ask the AI stylist** sends the top 20 outfits as text tags only (no photos, no closet IDs) to `/v1/stylist`. Gemini re-ranks them like a stylist would (colour, fabric compatibility, silhouette balance, formality, proven formulas) and adds a one-line note to each, in English or Arabic, e.g. "Mixing linen with wool is a fabric mismatch; swap the linen shirt for a crisp cotton poplin." The app accepts only the IDs it sent, and can only reorder looks the engine built. ≈ $0.001, no image credits. |
 | **Inspiration** | **Similar looks on Pinterest** opens a Pinterest search for the outfit's combination (e.g. "white linen shirt beige trousers loafers outfit"). Only those words leave the phone. |
 | **See it on a model** | Generates one full-length photo of a model (woman or man) wearing every piece of the outfit, including the bag, shoes and accessories. The prompt has rules for layering (top under, jacket outermost, worn open), keeping pieces separate (never merged), **true real-world sizes** (product photos are cropped, so size is judged from details) and the exact-copy rule. |
 | **See it on me** | The same, on the user. It requires one face close-up plus up to two full-body photos, so the face, body shape, weight and skin tone are kept. Consent is shown before the photos are sent. It uses the higher-fidelity image model. |
@@ -72,6 +73,7 @@ A photo-first AI wardrobe stylist for iOS and Android. You photograph your cloth
 │ POST /v1/analyze  find + tag pieces in a photo (Gemini text)  │
 │ POST /v1/studio   product shot (Gemini image)                 │
 │ POST /v1/tryon    outfit on a model / on the user             │
+│ POST /v1/stylist  re-rank outfits + notes (text only)         │
 │ Rate limits per IP, input validation, keys only in env vars   │
 └──────────┬────────────────────────────────────────────────────┘
            ▼
@@ -113,7 +115,7 @@ A photo-first AI wardrobe stylist for iOS and Android. You photograph your cloth
 - Each is a set of slot rules (subcategory, fabric, colour, pattern, neutral/colour).
 - They are written as style archetypes and deliberately don't use real people's names or photos.
 
-There's an optional AI reranking hook (`src/core/rerank.ts`). It may only reorder outfits the engine produced, and every ID is validated. No model is connected to it yet.
+**AI stylist pass** (`src/core/stylist.ts`, `/v1/stylist`): on request, the engine's top 20 outfits are described as tags and re-ranked by Gemini with a note per outfit. The guarded hook in `src/core/rerank.ts` applies it: it can only reorder outfits the engine produced, unknown or duplicate IDs are ignored, and every item ID is validated against the closet. Swapping a piece keeps the look in its ranked place and drops the now-outdated note.
 
 ---
 
@@ -123,6 +125,7 @@ AI is **off by default**. The user turns on *AI photos* in Settings and enters t
 
 | Feature | Route | Model (default) | Sent from the phone | Approx. cost |
 |---|---|---|---|---|
+| AI stylist pass | `/v1/stylist` | `gemini-3.1-flash-lite` | tags of ≤ 20 outfits (text only) | ≈ $0.001 |
 | Find and tag pieces | `/v1/analyze` | `gemini-3.1-flash-lite` | one photo (resized) + the app's tag vocabulary | ≈ $0.001 |
 | Studio product shot | `/v1/studio` | `gemini-3.1-flash-lite-image` | one photo, name, cut note, fabric | ≈ $0.034 |
 | Outfit on a model | `/v1/tryon` | `gemini-3.1-flash-image` | each piece's photo + a short label | ≈ $0.045 |
@@ -201,7 +204,8 @@ src/core/               pure TypeScript, unit-tested
   detect.ts             AI detection → app tags (validation)
   tag.ts match.ts       barcode/GTIN/ITF-14, tag OCR parsing, match classification
   suggestions.ts        on-device label → type mapping
-  billing.ts rerank.ts  wallet maths; guarded AI rerank hook
+  stylist.ts rerank.ts  AI stylist request/response mapping; guarded rerank
+  billing.ts            wallet maths
 src/services/           db (SQLite) · photos (files, crop, resize) · recognition · lookup · ai · store (IAP) · dataio
 src/state/              app state, add-flow draft, wallet
 src/ui/                 theme, components, icons, outfit collage + reason sentences
@@ -304,14 +308,15 @@ See `backend/.env.example`. Never commit `.env`. In the app, Settings → *Sara 
 
 These were run in a Linux cloud container, with no phone, emulator or simulator:
 
-- ✅ `npm test`: **121 app tests** (engine, looks, fabrics, detection mapping, barcode/ITF-14/OCR parsing, match rules, billing, lookup client).
-- ✅ Server tests: **25** (routes, auth, rate limits, prompts, validation).
+- ✅ `npm test`: **126 app tests** (engine, looks, fabrics, AI stylist mapping, detection mapping, barcode/ITF-14/OCR parsing, match rules, billing, lookup client).
+- ✅ Server tests: **26** (routes, auth, rate limits, prompts, validation).
 - ✅ `npx tsc --noEmit` and `npx expo lint`: clean.
 - ✅ EAS Update publishes to the `preview` branch.
 - ✅ The live server responds (auth enforced). `/v1/lookup` returns product image and price.
 - ✅ Live Gemini checks done during development:
   - **Detection:** fabric read correctly on test photos (cotton shirt, wool trousers, knit sweater, fleece hoodie, denim jeans, leather sneakers, linen jacket).
   - **Studio shot:** kept a jacket's longer curved back hem.
+  - **AI stylist:** ranked silk + denim first and flagged linen + wool and a heavy wool blazer in warm weather, with concrete fixes (English and Arabic, under 2.5 s).
   - **Model choice:** the higher-fidelity model kept a bag's handles and hardware where the lite model didn't.
   - **On me:** a face close-up improved identity.
 - ⚠️ Some live tests used AI-generated test photos, not real user photos.

@@ -151,3 +151,49 @@ function analyzeRequest(vocab) {
 }
 
 module.exports.analyzeRequest = analyzeRequest;
+
+/**
+ * AI stylist pass: re-rank outfits the app's engine already built (text tags only, no photos) and write a
+ * short note for each. The app maps the ids back and ignores anything it didn't send.
+ */
+/** Like clean(), but keeps the "slot: name — tags" punctuation of a piece line. */
+function cleanPiece(s) {
+  return typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ,.'&()/:\u2014-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+}
+
+function stylistRequest(body) {
+  const outfits = (Array.isArray(body && body.outfits) ? body.outfits : [])
+    .slice(0, 20)
+    .map((o) => ({
+      id: typeof (o && o.id) === 'string' && /^o\d{1,2}$/.test(o.id) ? o.id : null,
+      pieces: (Array.isArray(o && o.pieces) ? o.pieces : []).slice(0, 7).map(cleanPiece).filter(Boolean),
+    }))
+    .filter((o) => o.id && o.pieces.length);
+  const occasion = clean(body && body.occasion, 20);
+  const weather = clean(body && body.weather, 20);
+  const arabic = body && body.lang === 'ar';
+  const list = outfits.map((o) => `${o.id}:\n${o.pieces.map((p) => `  - ${p}`).join('\n')}`).join('\n');
+  const prompt = [
+    'You are a senior fashion stylist with deep knowledge of runway, editorial and street-style dressing, and of how well-dressed public figures put outfits together.',
+    `Rank ALL of the following ${outfits.length} outfits from the best to the weakest${occasion ? ` for a ${occasion} occasion` : ''}${weather ? ` in ${weather} weather` : ''}. Every outfit is made only of the listed pieces.`,
+    'Judge like a stylist: colour harmony and contrast; fabric compatibility (never linen with wool, tweed or corduroy; no satin with fleece; denim on denim and leather on leather only if deliberate; silk with denim and cashmere with leather are classic mixes; fabrics must suit the weather);',
+    'silhouette and proportion balance (a volume piece with a slim piece, cropped with high-waisted, long layers over short ones); formality consistency across pieces; and whether it follows a proven formula seen in street style and on well-dressed people.',
+    `For each outfit write one specific note of at most 22 words${arabic ? ', in Arabic, addressing the reader in the feminine form' : ''}: what makes it work, or the one change that would lift it. Talk about these pieces only; do not invent pieces, and do not claim that any named real person wore them.`,
+    'Return every id exactly once.',
+    '',
+    list,
+  ].join('\n');
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      ranking: {
+        type: 'ARRAY',
+        items: { type: 'OBJECT', properties: { id: { type: 'STRING', enum: outfits.map((o) => o.id) }, note: { type: 'STRING' } }, required: ['id', 'note'] },
+      },
+    },
+    required: ['ranking'],
+  };
+  return { prompt, schema, count: outfits.length };
+}
+
+module.exports.stylistRequest = stylistRequest;

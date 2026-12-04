@@ -303,6 +303,11 @@ export const en = {
   'reason.join': '{a}, and {b}',
 
   // outfits
+  'style.askStylist': 'Ask the AI stylist',
+  'style.stylistDone': 'Ranked by the AI stylist',
+  'style.stylistNote': 'Re-ranks these looks and adds a stylist’s note to each. Sends only the pieces’ tags (no photos) to your Sara server; costs a fraction of a cent and no AI image credits.',
+  'style.stylistSays': 'Stylist: {note}',
+  'style.stylistFailed': 'The stylist couldn’t answer. Try again.',
   'style.inspiration': 'Similar looks on Pinterest',
   'tryon.see': 'See it on a model',
   'tryon.title': 'On a model',

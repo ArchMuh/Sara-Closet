@@ -2,7 +2,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { sanitizeQuery } = require('./validate.js');
-const { studioPrompt, tryOnPrompt, selfTryOnPrompt, analyzeRequest, SLOT_WORDS } = require('./prompts.js');
+const { studioPrompt, tryOnPrompt, selfTryOnPrompt, analyzeRequest, stylistRequest, SLOT_WORDS } = require('./prompts.js');
 
 const MAX_BODY = 4 * 1024;
 /** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
@@ -186,6 +186,21 @@ function createLookupHandler({
           return send(res, 200, { items });
         } catch (e) {
           log({ event: 'analyze', ok: false, message: e.message });
+          return send(res, e.status || 502, { error: e.message });
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/stylist') {
+        const body = await imageRequest(req, res, analyzeLimited);
+        if (!body) return undefined;
+        const { prompt, schema, count } = stylistRequest(body);
+        if (count < 2) return send(res, 400, { error: 'at least two outfits are needed' });
+        try {
+          const out = await image.analyze({ prompt, schema, images: [] });
+          const ranking = (Array.isArray(out && out.ranking) ? out.ranking : []).slice(0, 20);
+          log({ event: 'stylist', ok: true, outfits: count });
+          return send(res, 200, { ranking });
+        } catch (e) {
+          log({ event: 'stylist', ok: false, message: e.message });
           return send(res, e.status || 502, { error: e.message });
         }
       }

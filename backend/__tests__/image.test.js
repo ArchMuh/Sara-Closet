@@ -153,6 +153,23 @@ describe('image routes', () => {
     expect(req.prompt).toMatch(/longer at the back/);
   });
 
+  it('AI stylist ranks text-only outfits and needs at least two', async () => {
+    const outfits = [
+      { id: 'o1', pieces: ['top: white linen shirt — white, linen', 'bottom: trousers — navy, wool'] },
+      { id: 'o2', pieces: ['top: tee — white', 'bottom: jeans — denim'] },
+      { id: 'x9', pieces: ['ignored'] },
+    ];
+    const res = await post('/v1/stylist', { outfits, occasion: 'work', lang: 'en' });
+    expect(res.status).toBe(200);
+    const req = requests.at(-1);
+    expect(req.images).toEqual([]);
+    expect(req.prompt).toContain('top: white linen shirt — white, linen');
+    expect(req.prompt).toMatch(/never linen with wool/);
+    expect(req.prompt).not.toContain('x9');
+    expect(req.schema.properties.ranking.items.properties.id.enum).toEqual(['o1', 'o2']);
+    expect((await post('/v1/stylist', { outfits: [outfits[0]] })).status).toBe(400);
+  });
+
   it('dresses the user themselves: their photos first, identity kept', async () => {
     const res = await post('/v1/tryon', {
       person: 'me',
