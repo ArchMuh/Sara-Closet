@@ -1,4 +1,4 @@
-import { canRemove, changesSince, fromItems, hasChanges, MAX_ACCESSORIES, takeOff, toItems, wear } from '../wear';
+import { addLayer, canRemove, layerNeighbours, layerRank, MAX_TOPS, changesSince, fromItems, hasChanges, MAX_ACCESSORIES, takeOff, toItems, wear } from '../wear';
 
 const base = fromItems({ top: 'shirt', bottom: 'trousers', shoes: 'loafers' });
 
@@ -33,7 +33,7 @@ describe('wear', () => {
   it('round-trips extras through a saved look', () => {
     const list = fromItems({ top: 'shirt', accessory: 'belt' }, ['cap', 'belt', 'bag']);
     expect(list.map((p) => p.id)).toEqual(['shirt', 'belt', 'cap', 'bag']);
-    expect(toItems(list)).toEqual({ items: { top: 'shirt', accessory: 'belt' }, extras: ['cap', 'bag'] });
+    expect(toItems(list)).toEqual({ items: { top: 'shirt', accessory: 'belt' }, extras: ['cap', 'bag'], layers: [] });
   });
 });
 
@@ -54,5 +54,33 @@ describe('changesSince', () => {
     const c = changesSince(base, wear(base, 'dress', 'd'));
     expect(c.replace).toEqual([{ slot: 'dress', from: 'shirt', to: 'd' }]);
     expect(c.remove.map((p) => p.id)).toEqual(['trousers']);
+  });
+});
+
+describe('layered tops', () => {
+  const sub: Record<string, string> = { shirt: 'shirt', sweater: 'sweater', polo: 'polo', tee: 'tshirt', hoodie: 'hoodie' };
+  const rankOf = (id: string) => layerRank(sub[id]);
+  it('puts a shirt under a sweater and a sweater over a polo', () => {
+    const sweater = fromItems({ top: 'sweater', bottom: 'chinos' });
+    expect(addLayer(sweater, 'shirt', rankOf).filter((p) => p.slot === 'top').map((p) => p.id)).toEqual(['shirt', 'sweater']);
+    const polo = fromItems({ top: 'polo', bottom: 'chinos' });
+    expect(addLayer(polo, 'sweater', rankOf).filter((p) => p.slot === 'top').map((p) => p.id)).toEqual(['polo', 'sweater']);
+  });
+  it('caps the layers, and a layer can be removed but not the last top', () => {
+    let list = fromItems({ top: 'sweater', bottom: 'chinos' });
+    list = addLayer(addLayer(list, 'shirt', rankOf), 'tee', rankOf);
+    expect(list.filter((p) => p.slot === 'top').map((p) => p.id)).toEqual(['tee', 'shirt', 'sweater']);
+    expect(addLayer(list, 'hoodie', rankOf)).toBe(list);
+    expect(list.filter((p) => p.slot === 'top')).toHaveLength(MAX_TOPS);
+    expect(layerNeighbours(list, 'shirt')).toEqual({ under: 'tee', over: 'sweater' });
+    const one = takeOff(takeOff(list, 'tee'), 'shirt');
+    expect(takeOff(one, 'sweater')).toEqual(one);
+  });
+  it('swaps one layer in place and saves layers separately', () => {
+    const list = addLayer(fromItems({ top: 'sweater' }), 'shirt', rankOf);
+    expect(wear(list, 'top', 'polo', 'shirt').filter((p) => p.slot === 'top').map((p) => p.id)).toEqual(['polo', 'sweater']);
+    expect(toItems(list)).toEqual({ items: { top: 'shirt' }, extras: [], layers: ['sweater'] });
+    expect(fromItems({ top: 'shirt' }, [], ['sweater']).map((p) => p.id)).toEqual(['shirt', 'sweater']);
+    expect(changesSince(fromItems({ top: 'sweater' }), list).add).toEqual([{ slot: 'top', id: 'shirt' }]);
   });
 });

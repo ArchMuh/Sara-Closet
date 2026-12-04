@@ -18,6 +18,11 @@ function layeringRules(items) {
   const rules = [
     'Each reference image is ONE separate item. Keep every item separate and complete: never merge two items into one garment, never move a collar, lining, sleeve, cuff, buckle or any other part from one item to another, and never show the same item twice.',
   ];
+  const tops = items.filter((it) => it.slot === 'top');
+  if (tops.length > 1) {
+    const names = tops.map((it) => `the ${clean(it.label) || 'top'}`);
+    rules.push(`The ${tops.length} tops are worn layered, from the body outwards: ${names.join(', then ')}. The inner layer shows naturally where it would (a shirt collar above a sweater neckline, cuffs at the wrists, a hem below the sweater); the outer layer covers the rest. Both are separate garments, each kept exactly as in its photo.`);
+  }
   if (has('outerwear') && (has('top') || has('dress'))) {
     rules.push(`Layering from the body outwards: first the ${has('dress') ? 'dress' : 'top'}, then the outerwear as the single outermost layer, worn open so the ${has('dress') ? 'dress' : 'top'} underneath is clearly visible at the front. Only the outerwear's own sleeves show on the arms.`);
   }
@@ -240,6 +245,8 @@ function editTryOnPrompt({ changes = [], removes = [], hasFace = false }) {
     const img = `image ${offset + i}`;
     const what = clean(c.label) || 'item';
     if (c.from) return `Replace the ${clean(c.from) || SLOT_WORDS[c.slot] || 'item'} with the ${what} shown in ${img} (${SLOT_WORDS[c.slot] || 'item'}).`;
+    if (c.under) return `Add the ${what} shown in ${img} as an inner layer, worn UNDER the ${clean(c.under)}, which stays on top: show the ${what} only where it naturally peeks out (collar at the neckline, cuffs at the wrists, hem at the bottom).`;
+    if (c.over) return `Add the ${what} shown in ${img} as an outer layer, worn OVER the ${clean(c.over)}, which stays underneath: the ${clean(c.over)} shows only where it naturally peeks out (collar at the neckline, cuffs, hem).`;
     return `Add the ${what} shown in ${img}, ${wornWhere(c.slot, c.label)}.`;
   });
   for (const r of removes) lines.push(`Remove the ${clean(r.label) || SLOT_WORDS[r.slot] || 'item'} completely${r.slot === 'shoes' ? ' (the person stands barefoot)' : ''}, and show what was underneath it naturally.`);

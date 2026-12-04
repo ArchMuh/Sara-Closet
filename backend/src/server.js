@@ -212,7 +212,7 @@ function createLookupHandler({
         if (!base) return send(res, 400, { error: 'the current photo is required' });
         const face = body.face ? imageInput(body.face) : null;
         const changes = (Array.isArray(body.changes) ? body.changes.slice(0, 6) : [])
-          .map((c) => ({ slot: c && SLOT_WORDS[c.slot] ? c.slot : 'accessory', label: c && c.label, from: c && typeof c.from === 'string' ? c.from : null, image: imageInput(c && c.image) }))
+          .map((c) => ({ slot: c && SLOT_WORDS[c.slot] ? c.slot : 'accessory', label: c && c.label, from: c && typeof c.from === 'string' ? c.from : null, under: c && typeof c.under === 'string' ? c.under : null, over: c && typeof c.over === 'string' ? c.over : null, image: imageInput(c && c.image) }))
           .filter((c) => c.image);
         const removes = (Array.isArray(body.removes) ? body.removes.slice(0, 6) : []).map((r) => ({ slot: r && SLOT_WORDS[r.slot] ? r.slot : 'accessory', label: r && r.label }));
         if (!changes.length && !removes.length) return send(res, 400, { error: 'nothing to change' });

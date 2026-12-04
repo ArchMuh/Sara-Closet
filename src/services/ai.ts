@@ -183,14 +183,14 @@ export async function aiTryOn(
 export async function aiTryOnEdit(
   s: AiSettings,
   baseUri: string,
-  changes: { slot: Slot; label: string; from: string | null; photo: PhotoRef | null | undefined }[],
+  changes: { slot: Slot; label: string; from: string | null; photo: PhotoRef | null | undefined; under?: string | null; over?: string | null }[],
   removes: { slot: Slot; label: string }[],
   face: string | null,
 ): Promise<string> {
-  const payload: { slot: Slot; label: string; from: string | null; image: { mimeType: string; data: string } }[] = [];
+  const payload: { slot: Slot; label: string; from: string | null; under: string | null; over: string | null; image: { mimeType: string; data: string } }[] = [];
   for (const c of changes) {
     const uri = photoUri(c.photo);
-    if (uri) payload.push({ slot: c.slot, label: c.label, from: c.from, image: await encode(uri, 768) });
+    if (uri) payload.push({ slot: c.slot, label: c.label, from: c.from, under: c.under ?? null, over: c.over ?? null, image: await encode(uri, 768) });
   }
   if (!payload.length && !removes.length) throw new AiError('Nothing to change', 'failed');
   const base = await encode(baseUri, 1280);

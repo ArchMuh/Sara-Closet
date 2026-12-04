@@ -20,6 +20,8 @@ export interface SavedOutfit {
   modelPhoto?: string | null;
   /** More accessories worn in the model photo beyond `items.accessory` (a belt, a cap…). */
   extras?: string[];
+  /** More tops layered over `items.top` in the model photo, innermost first (a shirt, then a sweater). */
+  layers?: string[];
 }
 
 export interface Settings {
