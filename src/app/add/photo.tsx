@@ -138,7 +138,7 @@ export default function AdjustPhoto() {
     setCrop(FULL);
     setCutting(true);
     try {
-      await makeAiStudio(app.settings);
+      await makeAiStudio(app.settings, draft.garment.name, showAi);
     } catch (e) {
       setCutError(t('photo.aiFailed', { reason: (e as Error).message || '—' }));
     } finally {
@@ -268,7 +268,7 @@ export default function AdjustPhoto() {
         <ChipRow>
           <Chip label={t('photo.original')} selected={!showAi && !showCut} onPress={() => toggleCutout(false)} />
           {caps.backgroundRemoval ? <Chip label={t('photo.cutout')} selected={showCut} onPress={() => toggleCutout(true)} /> : null}
-          {aiReady(app.settings) ? <Chip label={t('photo.aiStudio')} selected={showAi} onPress={chooseAi} /> : null}
+          {aiReady(app.settings) ? <Chip label={showAi ? t('photo.aiAgain') : t('photo.aiStudio')} selected={showAi} onPress={chooseAi} /> : null}
           <Chip label={t('photo.resetCrop')} selected={false} onPress={() => setCrop(FULL)} />
         </ChipRow>
         {!caps.backgroundRemoval ? (

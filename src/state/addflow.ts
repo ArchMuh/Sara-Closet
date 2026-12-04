@@ -104,15 +104,34 @@ export async function makeCutout(): Promise<void> {
   updateDraft({ cutoutPath: cut.path, cutoutSize: { width: cut.width, height: cut.height }, useCutout: true, useAi: false, crop: null });
 }
 
+/** One retry: image models occasionally return nothing or time out. */
+async function studioWithRetry(ai: AiSettings, uri: string, label?: string | null): Promise<string> {
+  try {
+    return await aiStudioPhoto(ai, uri, label);
+  } catch (e) {
+    const kind = (e as { kind?: string }).kind;
+    if (kind && kind !== 'failed') throw e; // wrong code, offline, billing: retrying won't help
+    return aiStudioPhoto(ai, uri, label);
+  }
+}
+
+/** Studio photo for a saved piece from its kept original (fixes old or failed shots). Returns the updated record. */
+export async function redoStudio(ai: AiSettings, g: Garment, label: string): Promise<Garment> {
+  if (g.originalPhoto?.kind !== 'file' || !fileExists(g.originalPhoto.path)) throw new Error('The original photo is missing');
+  const saved = await importAiPhoto(g.id, await studioWithRetry(ai, fileUri(g.originalPhoto.path), g.name || label));
+  const display = await renderDisplay(g.id, saved.path, null);
+  return { ...g, photo: { kind: 'file', path: display }, aiPhoto: { kind: 'file', path: saved.path }, aiStudio: true, crop: null, backgroundRemoved: false, updatedAt: new Date().toISOString() };
+}
+
 /** Makes the AI studio product shot of the current draft's original photo (opt-in). */
-export async function makeAiStudio(ai: AiSettings, label?: string | null): Promise<void> {
+export async function makeAiStudio(ai: AiSettings, label?: string | null, fresh = false): Promise<void> {
   const d = getDraft();
   if (!d) return;
-  if (d.aiPath && fileExists(d.aiPath)) {
+  if (!fresh && d.aiPath && fileExists(d.aiPath)) {
     updateDraft({ useAi: true, crop: null });
     return;
   }
-  const tmp = await aiStudioPhoto(ai, fileUri(d.originalPath), label);
+  const tmp = await studioWithRetry(ai, fileUri(d.originalPath), label);
   const saved = await importAiPhoto(d.id, tmp);
   if (getDraft()?.id !== d.id) return;
   updateDraft({ aiPath: saved.path, aiSize: { width: saved.width, height: saved.height }, useAi: true, crop: null, aiError: null });
@@ -225,12 +244,18 @@ export async function addAllDetected(ai: AiSettings, save: (g: Garment) => Promi
     try {
       const orig = await importOriginal(id, await cropToTemp(source, item.box));
       let ai_: { path: string } | null = null;
+      let cut: string | null = null;
       try {
-        ai_ = await importAiPhoto(id, await aiStudioPhoto(ai, fileUri(orig.path), item.name));
+        ai_ = await importAiPhoto(id, await studioWithRetry(ai, fileUri(orig.path), item.name));
       } catch {
-        /* keep the cropped photo if the studio shot fails */
+        // Fall back to the on-device cut-out on white, so it never shows the raw room photo if avoidable.
+        try {
+          if (SaraVision.capabilities().backgroundRemoval) cut = (await trimToSubject(id, await importCutout(id, await SaraVision.removeBackground(fileUri(orig.path))))).path;
+        } catch {
+          /* keep the cropped photo */
+        }
       }
-      const display = await renderDisplay(id, ai_ ? ai_.path : orig.path, null);
+      const display = await renderDisplay(id, ai_ ? ai_.path : (cut ?? orig.path), null);
       const now = new Date().toISOString();
       const g: Garment = {
         ...emptyGarment(id, orig.path),
@@ -238,6 +263,8 @@ export async function addAllDetected(ai: AiSettings, save: (g: Garment) => Promi
         photo: { kind: 'file', path: display },
         aiPhoto: ai_ ? { kind: 'file', path: ai_.path } : null,
         aiStudio: !!ai_,
+        cutoutPhoto: cut ? { kind: 'file', path: cut } : null,
+        backgroundRemoved: !ai_ && !!cut,
         createdAt: now,
         updatedAt: now,
       };

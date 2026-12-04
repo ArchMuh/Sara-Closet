@@ -18,7 +18,8 @@ function studioPrompt({ label } = {}) {
   const what = clean(label) || 'garment or fashion item';
   return [
     `Turn this phone photo of a ${what} into a professional e-commerce product photo, like a premium fashion retailer's website.`,
-    'Show only the item, front view, centred, filling about 70% of the frame.',
+    `Show ONLY the ${what}, front view, centred, filling about 70% of the frame.`,
+    `If the photo also shows other clothing, a person, shoes, a belt or a room (for example a vest or jacket worn over a shirt, or trousers worn with shoes), remove all of it completely and show the ${what} alone; where something covered part of the ${what}, reconstruct that part plausibly in the same fabric and pattern.`,
     'Clothing: ghost-mannequin style, with natural three-dimensional shape and volume as if worn by an invisible mannequin; neat and smoothed, no hanger, no hands, no mannequin, no body.',
     'Shoes, bags and accessories: a clean three-quarter studio product view.',
     'Pure white (#FFFFFF) seamless background, soft even studio lighting, a subtle natural shadow under the item.',

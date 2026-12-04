@@ -1,11 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 
 import { COLOR_BY_ID } from '@/core/taxonomy';
 import { getLang, t, tk } from '@/i18n';
+import { aiReady } from '@/services/ai';
 import { photoSource } from '@/services/photos';
-import { canAdjustPhoto, startEditDraft, startReplacePhoto } from '@/state/addflow';
+import { canAdjustPhoto, cleanupAfterSave, redoStudio, startEditDraft, startReplacePhoto } from '@/state/addflow';
 import { useApp } from '@/state/app';
 import { pickPhotoFromLibrary } from '@/state/pick';
 import { Banner, Button, GarmentImage, Hairline, Header, IconButton, SampleTag, Screen, Txt } from '@/ui/components';
@@ -31,6 +33,8 @@ export default function ItemDetail() {
   const c = app.colors;
   const { id, saved } = useLocalSearchParams<{ id: string; saved?: string }>();
   const g = app.findGarment(id);
+  const [redoing, setRedoing] = useState(false);
+  const [redoError, setRedoError] = useState<string | null>(null);
 
   if (!g) {
     return (
@@ -59,6 +63,20 @@ export default function ItemDetail() {
         },
       },
     ]);
+
+  const newStudio = async () => {
+    setRedoing(true);
+    setRedoError(null);
+    try {
+      const next = await redoStudio(app.settings, g, describeGarment(g));
+      await app.saveGarment(next);
+      cleanupAfterSave(next);
+    } catch (e) {
+      setRedoError((e as Error).message || 'error');
+    } finally {
+      setRedoing(false);
+    }
+  };
 
   const replace = () =>
     Alert.alert(t('item.retakePhoto'), undefined, [
@@ -149,6 +167,8 @@ export default function ItemDetail() {
 
           {mine ? (
             <View style={{ gap: space.sm, marginTop: space.md }}>
+              {aiReady(app.settings) && canAdjustPhoto(g) ? <Button label={redoing ? t('item.studioWorking') : t('item.newStudio')} icon="sparkle" onPress={newStudio} busy={redoing} /> : null}
+              {redoError ? <Banner tone="warn" text={t('photo.aiFailed', { reason: redoError })} /> : null}
               <Button label={t('item.edit')} icon="sliders" onPress={() => { startEditDraft(g); router.push('/add/review'); }} />
               {canAdjustPhoto(g) ? <Button label={t('item.adjustPhoto')} icon="crop" onPress={() => { startEditDraft(g); router.push('/add/photo'); }} /> : null}
               <Button label={t('item.retakePhoto')} icon="camera" onPress={replace} />
