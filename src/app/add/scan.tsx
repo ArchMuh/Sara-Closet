@@ -1,18 +1,21 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
+import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SaraVision } from '../../../modules/sara-vision';
-import type { ClassifiedCandidate } from '@/core/match';
+import type { ClassifiedCandidate, ProductCandidate } from '@/core/match';
+import type { Garment } from '@/core/types';
 import { parseGtin, parseTagText } from '@/core/tag';
 import { COLORS } from '@/core/taxonomy';
 import { t, tk } from '@/i18n';
 import { lookupProduct, type LookupState } from '@/services/lookup';
 import { recognitionCapabilities } from '@/services/recognition';
+import { setPendingDetails, startProductDraft } from '@/state/addflow';
 import { useApp } from '@/state/app';
 import { updateDraftGarment, useDraft } from '@/state/draft';
 import { Banner, Button, Field, Hairline, Header, Loading, Numbered, Screen, Toggle, Txt } from '@/ui/components';
@@ -47,6 +50,10 @@ export default function Scan() {
   const app = useApp();
   const c = app.colors;
   const draft = useDraft();
+  // Standalone: opened from "Add a piece" to start a new piece from a barcode or price tag (no draft yet).
+  const solo = useLocalSearchParams<{ standalone?: string }>().standalone === '1';
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const caps = recognitionCapabilities();
   const [perm, request] = useCameraPermissions();
   const [mode, setMode] = useState<Mode>('barcode');
@@ -160,6 +167,56 @@ export default function Scan() {
     router.back();
   };
 
+  /** What a new piece gets from the tag the user scanned and, if chosen, the product found online. */
+  const productPatch = (p: ProductCandidate | null): Partial<Garment> => {
+    const v = (x: string | null | undefined) => (x && x.trim() ? x.trim() : null);
+    return {
+      name: v(p?.title)?.slice(0, 80) ?? null,
+      brand: v(p?.brand) ?? v(form.brand),
+      price: v(p?.price) ?? v(form.price),
+      productCode: v(p?.styleCode) ?? v(form.styleCode),
+      size: v(form.size) ?? v(p?.size),
+      material: v(p?.material),
+      productUrl: p?.url ?? null,
+      lookupSource: p?.source ?? null,
+      primaryColor: colorIdFromText(p?.color ?? form.color),
+    };
+  };
+
+  const addWithPhoto = (p: ProductCandidate | null) => {
+    setPendingDetails(productPatch(p));
+    router.replace('/add/camera');
+  };
+
+  const addProduct = async (p: ProductCandidate) => {
+    if (!p.image) return addWithPhoto(p);
+    setAdding(true);
+    setAddError(null);
+    let tmp: File | null = null;
+    try {
+      const dir = new Directory(Paths.cache, 'products');
+      if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+      tmp = await File.downloadFileAsync(p.image, new File(dir, `p-${Date.now().toString(36)}.img`), { idempotent: true });
+      await startProductDraft(tmp.uri, productPatch(p), app.settings);
+      router.replace('/add/review');
+    } catch {
+      setAddError(t('scan.imageFailed'));
+    } finally {
+      setAdding(false);
+      try {
+        tmp?.delete();
+      } catch {
+        /* cache cleanup is best-effort */
+      }
+    }
+  };
+
+  const searchOnline = () => {
+    const q = [form.brand, form.styleCode, form.barcode].map((x) => x.trim()).filter(Boolean).join(' ');
+    if (q) WebBrowser.openBrowserAsync(`https://www.google.com/search?q=${encodeURIComponent(q)}`).catch(() => undefined);
+  };
+  const hasDetails = !!(form.brand.trim() || form.styleCode.trim() || form.barcode.trim() || form.size.trim() || form.price.trim());
+
   const modeTab = (m: Mode, label: string) => (
     <Pressable key={m} onPress={() => setMode(m)} accessibilityRole="tab" accessibilityState={{ selected: mode === m }} style={{ minHeight: 44, justifyContent: 'center', gap: 4 }}>
       <Txt variant={mode === m ? 'labelStrong' : 'label'} muted={mode !== m}>
@@ -174,7 +231,7 @@ export default function Scan() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Header title={t('scan.title')} onBack={() => router.back()} backIcon="close" />
+      <Header title={solo ? t('scan.soloTitle') : t('scan.title')} onBack={() => router.back()} backIcon="close" />
       <View style={{ flexDirection: 'row', gap: space.lg, paddingHorizontal: space.md }} accessibilityRole="tablist">
         {modeTab('barcode', t('scan.modeBarcode'))}
         {modeTab('tag', t('scan.modeTag'))}
@@ -221,7 +278,9 @@ export default function Scan() {
           <Field label={t('scan.styleCode')} value={form.styleCode} onChangeText={(v) => set({ styleCode: v })} autoCapitalize="characters" />
           <Field label={t('scan.colour')} value={form.color} onChangeText={(v) => set({ color: v })} />
           <Field label={t('scan.size')} value={form.size} onChangeText={(v) => set({ size: v })} autoCapitalize="characters" />
-          {form.price ? (
+          {solo ? (
+            <Field label={t('scan.price')} value={form.price} onChangeText={(v) => set({ price: v })} autoCapitalize="none" />
+          ) : form.price ? (
             <Txt variant="small" muted>
               {t('scan.price')}: {form.price}
             </Txt>
@@ -229,8 +288,17 @@ export default function Scan() {
 
           <View style={{ gap: space.sm }}>
             <Button label={t('scan.lookup')} variant="primary" onPress={lookup} busy={searching} disabled={!!gtinError || !(form.barcode || form.styleCode)} />
-            <Button label={t('scan.useTyped')} onPress={useTyped} disabled={!(form.brand || form.styleCode || form.size)} />
-            <Button label={t('scan.skip')} variant="text" onPress={() => router.back()} />
+            {solo ? (
+              <>
+                <Button label={t('scan.addWithPhoto')} icon="camera" onPress={() => addWithPhoto(null)} disabled={!hasDetails} />
+                <Button label={t('scan.searchOnline')} icon="search" variant="text" onPress={searchOnline} disabled={!(form.brand.trim() || form.styleCode.trim() || form.barcode.trim())} />
+              </>
+            ) : (
+              <>
+                <Button label={t('scan.useTyped')} onPress={useTyped} disabled={!(form.brand || form.styleCode || form.size)} />
+                <Button label={t('scan.skip')} variant="text" onPress={() => router.back()} />
+              </>
+            )}
           </View>
 
           {searching ? <Loading label={t('scan.searching')} /> : null}
@@ -252,7 +320,7 @@ export default function Scan() {
                   <View style={{ gap: 4 }}>
                     <Numbered label={t('scan.notFound')} />
                     <Txt variant="body" muted>
-                      {t('scan.notFoundBody')}
+                      {solo ? t('scan.soloNotFound') : t('scan.notFoundBody')}
                     </Txt>
                   </View>
                 ) : (
@@ -260,10 +328,20 @@ export default function Scan() {
                     const sel = picked === r;
                     return (
                       <Pressable key={i} onPress={() => setPicked(sel ? null : r)} accessibilityRole="button" accessibilityState={{ selected: sel }} style={{ borderWidth: 1, borderColor: sel ? c.text : c.hairline, padding: space.md, gap: 6 }}>
-                        <Txt variant="labelStrong" color={r.level === 'exact' ? c.text : c.accent}>
-                          {levelLabel(r.level)}
-                        </Txt>
-                        <Txt variant="body">{r.candidate.title}</Txt>
+                        <View style={{ flexDirection: 'row', gap: space.md }}>
+                          {solo ? (
+                            <View style={{ width: 84, aspectRatio: 2 / 3, backgroundColor: '#FFF' }}>
+                              {r.candidate.image ? <Image source={{ uri: r.candidate.image }} style={{ flex: 1 }} contentFit="contain" transition={150} accessibilityLabel={r.candidate.title} /> : null}
+                            </View>
+                          ) : null}
+                          <View style={{ flex: 1, gap: 6 }}>
+                            <Txt variant="labelStrong" color={r.level === 'exact' ? c.text : c.accent}>
+                              {levelLabel(r.level)}
+                            </Txt>
+                            <Txt variant="body">{r.candidate.title}</Txt>
+                            {r.candidate.price ? <Txt variant="labelStrong">{r.candidate.price}</Txt> : null}
+                          </View>
+                        </View>
                         <Txt variant="small" muted>
                           {[r.candidate.brand, r.candidate.styleCode, r.candidate.color, r.candidate.size].filter(Boolean).join(' · ')}
                         </Txt>
@@ -282,7 +360,23 @@ export default function Scan() {
                     );
                   })
                 )}
-                {picked ? (
+                {solo ? (
+                  <View style={{ gap: space.sm }}>
+                    {addError ? <Banner tone="warn" text={addError} action={picked ? { label: t('scan.addWithPhoto'), onPress: () => addWithPhoto(picked.candidate) } : undefined} /> : null}
+                    {picked ? (
+                      <>
+                        <Button label={picked.candidate.image ? t('scan.addToWardrobe') : t('scan.addWithPhoto')} variant="primary" icon={picked.candidate.image ? 'plus' : 'camera'} onPress={() => addProduct(picked.candidate)} busy={adding} />
+                        <Txt variant="small" muted>
+                          {picked.level === 'exact' ? t('scan.soloExactNote') : t('scan.soloPossibleNote')}
+                        </Txt>
+                      </>
+                    ) : state.result.results.length ? (
+                      <Txt variant="small" muted>
+                        {t('scan.soloPick')}
+                      </Txt>
+                    ) : null}
+                  </View>
+                ) : picked ? (
                   <View style={{ gap: space.sm }}>
                     <Numbered label={t('scan.choose')} />
                     {(

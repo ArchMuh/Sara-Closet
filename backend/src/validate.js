@@ -28,6 +28,12 @@ function candidate(fields) {
     material: s(fields.material, 120),
     category: s(fields.category, 80),
     url: url && /^https:\/\//i.test(url) ? url : null,
+    image: (() => {
+      const i = s(fields.image, 2000);
+      const u = i && i.replace(/^http:\/\//i, 'https://');
+      return u && /^https:\/\/\S+$/i.test(u) ? u : null;
+    })(),
+    price: s(fields.price, 40),
     source: fields.source,
     sourceKind: fields.sourceKind,
   };

@@ -11,6 +11,50 @@ import { analyzeGarmentPhoto } from '../services/recognition';
 import { SaraVision } from '../../modules/sara-vision';
 import { emptyGarment, getDraft, newItemId, setDraft, updateDraft, updateDraftGarment, type Draft } from './draft';
 
+/** Details from a scanned tag or product, waiting for the photo the user is about to take (10 min). */
+let pending: { patch: Partial<Garment>; at: number } | null = null;
+export function setPendingDetails(patch: Partial<Garment> | null) {
+  pending = patch ? { patch, at: Date.now() } : null;
+}
+function takePending(): Partial<Garment> {
+  const p = pending && Date.now() - pending.at < 10 * 60 * 1000 ? pending.patch : {};
+  pending = null;
+  return p;
+}
+
+/**
+ * New piece from a product photo found by a lookup (already a clean shop image, so no studio step):
+ * details are filled from the product, the photo is stored, and the AI or on-device tagging adds the rest.
+ */
+export async function startProductDraft(imageUri: string, patch: Partial<Garment>, ai?: AiSettings): Promise<void> {
+  const id = newItemId();
+  const orig = await importOriginal(id, imageUri);
+  setDraft({
+    id,
+    mode: 'new',
+    originalPath: orig.path,
+    originalSize: { width: orig.width, height: orig.height },
+    cutoutPath: null,
+    useCutout: false,
+    crop: null,
+    displayPath: null,
+    suggestions: null,
+    analyzing: false,
+    garment: { ...emptyGarment(id, orig.path), ...patch },
+    base: null,
+  });
+  await commitPhoto();
+  analyzeDraft();
+  if (ai && aiReady(ai)) {
+    aiAnalyze(ai, fileUri(orig.path))
+      .then((items) => {
+        const d = getDraft();
+        if (d?.id === id && items[0]) updateDraftGarment(fillFromDetected(d.garment, items[0]));
+      })
+      .catch(() => undefined);
+  }
+}
+
 /** New piece from a camera/library URI. */
 export async function startNewDraft(sourceUri: string, ai?: AiSettings): Promise<Draft> {
   const id = newItemId();
@@ -26,7 +70,7 @@ export async function startNewDraft(sourceUri: string, ai?: AiSettings): Promise
     displayPath: null,
     suggestions: null,
     analyzing: false,
-    garment: emptyGarment(id, orig.path),
+    garment: { ...emptyGarment(id, orig.path), ...takePending() },
     base: null,
   };
   setDraft(d);

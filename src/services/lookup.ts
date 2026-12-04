@@ -39,6 +39,14 @@ function str(v: unknown, max = 300): string | null {
   return typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
 }
 
+/** Product photos: https only; many databases list plain http links that also work over https. */
+function imageUrl(v: unknown): string | null {
+  const s = str(v, 2000);
+  if (!s) return null;
+  const u = s.replace(/^http:\/\//i, 'https://');
+  return /^https:\/\/[^\s]+$/i.test(u) ? u : null;
+}
+
 function safeUrl(v: unknown): string | null {
   const s = str(v, 2000);
   return s && /^https:\/\//i.test(s) ? s : null;
@@ -67,6 +75,8 @@ export function sanitizeCandidates(raw: unknown): ProductCandidate[] {
       material: str(o.material, 120),
       category: str(o.category, 80),
       url: safeUrl(o.url),
+      image: imageUrl(o.image),
+      price: str(o.price, 40),
     });
   }
   return out;
@@ -114,6 +124,15 @@ export function minimalQuery(q: LookupQuery): LookupQuery {
 
 const UPC_TRIAL = 'https://api.upcitemdb.com/prod/trial/lookup';
 
+/** A listed shop price, else the lowest recorded one. */
+export function upcPrice(it: Record<string, unknown>): string | null {
+  const offers = Array.isArray(it.offers) ? (it.offers as Record<string, unknown>[]) : [];
+  const o = offers.find((x) => x && typeof x.price === 'number' && x.price > 0);
+  if (o) return `${(o.price as number).toFixed(2)} ${typeof o.currency === 'string' && o.currency ? o.currency : 'USD'}`;
+  const low = it.lowest_recorded_price;
+  return typeof low === 'number' && low > 0 ? `${low.toFixed(2)} ${typeof it.currency === 'string' && it.currency ? it.currency : 'USD'}` : null;
+}
+
 /** Maps UPCitemdb's public JSON to candidates (then validated like any untrusted server data). */
 export function parseUpcItemDb(json: unknown): ProductCandidate[] {
   const items = json && typeof json === 'object' && Array.isArray((json as { items?: unknown }).items) ? (json as { items: Record<string, unknown>[] }).items : [];
@@ -127,6 +146,8 @@ export function parseUpcItemDb(json: unknown): ProductCandidate[] {
       size: it.size,
       category: it.category,
       url: Array.isArray(it.offers) && it.offers[0] && typeof it.offers[0] === 'object' ? (it.offers[0] as { link?: unknown }).link : null,
+      image: Array.isArray(it.images) ? it.images.find((x) => typeof x === 'string') : null,
+      price: upcPrice(it),
       source: 'UPCitemdb',
       sourceKind: 'barcodeDatabase',
     })),

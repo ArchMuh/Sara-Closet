@@ -25,6 +25,7 @@ export default function AddPiece() {
         <View style={{ gap: space.sm }}>
           <Button label={t('today.takePhoto')} variant="primary" icon="camera" onPress={() => router.replace('/add/camera')} style={{ minHeight: 64 }} />
           <Button label={t('today.choosePhoto')} icon="image" onPress={choose} busy={busy} />
+          <Button label={t('add.fromTag')} icon="barcode" variant="outline" onPress={() => router.replace({ pathname: '/add/scan', params: { standalone: '1' } })} />
         </View>
         <View style={{ height: 1, backgroundColor: c.bg }} />
       </View>

@@ -1,4 +1,4 @@
-import { lookupProduct, minimalQuery, normalizeBaseUrl, sanitizeCandidates } from '../lookup';
+import { lookupProduct, minimalQuery, normalizeBaseUrl, parseUpcItemDb, sanitizeCandidates } from '../lookup';
 
 // ts-jest hoists jest.mock above the import.
 jest.mock('expo-network', () => ({ getNetworkStateAsync: async () => ({ isConnected: true, isInternetReachable: true }) }));
@@ -70,5 +70,21 @@ describe('lookup client', () => {
     } finally {
       global.fetch = orig;
     }
+  });
+});
+
+describe('product photo and price from the free barcode database', () => {
+  it('keeps the first photo (upgraded to https) and a listed price', () => {
+    const [c] = parseUpcItemDb({
+      items: [{ title: 'Slim jeans', ean: '0012345678905', images: ['http://img.example.com/a.jpg'], offers: [{ price: 0 }, { price: 49.5, currency: 'EUR', link: 'https://shop.example.com/p' }] }],
+    });
+    expect(c.image).toBe('https://img.example.com/a.jpg');
+    expect(c.price).toBe('49.50 EUR');
+  });
+
+  it('falls back to the lowest recorded price, and drops unsafe photo links', () => {
+    const [c] = parseUpcItemDb({ items: [{ title: 'Tee', images: ['javascript:alert(1)'], lowest_recorded_price: 12 }] });
+    expect(c.image).toBeNull();
+    expect(c.price).toBe('12.00 USD');
   });
 });

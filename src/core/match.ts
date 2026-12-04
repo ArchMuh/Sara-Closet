@@ -29,6 +29,10 @@ export interface ProductCandidate {
   material?: string | null;
   category?: string | null;
   url?: string | null;
+  /** Product photo from the source (https), when it has one. */
+  image?: string | null;
+  /** Price as the source lists it, e.g. "29.99 USD". */
+  price?: string | null;
   /** Human-readable provider name, e.g. "UPCitemdb". */
   source: string;
   sourceKind: SourceKind;

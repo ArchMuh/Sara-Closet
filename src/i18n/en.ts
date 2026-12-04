@@ -271,6 +271,16 @@ export const en = {
 
   // scan
   'scan.title': 'Barcode or tag',
+  'add.fromTag': 'Scan a barcode or price tag',
+  'scan.soloTitle': 'Add from a tag',
+  'scan.addToWardrobe': 'Add to wardrobe',
+  'scan.addWithPhoto': 'Add with a photo',
+  'scan.searchOnline': 'Search online',
+  'scan.imageFailed': 'Couldn’t download the product photo. You can add it with your own photo instead.',
+  'scan.soloPick': 'Tap the product that matches your piece.',
+  'scan.soloExactNote': 'Matched by barcode. The product photo, name and price come from the database, and you can change anything on the next screen.',
+  'scan.soloPossibleNote': 'A possible match only — check it is your piece. You can change anything on the next screen.',
+  'scan.soloNotFound': 'The free barcode database doesn’t know this one (many clothing barcodes aren’t listed). Add it with a photo — the brand, code, size and price you scanned are kept — or search online.',
   'scan.modeBarcode': 'Scanner',
   'scan.modeTag': 'Tag text',
   'scan.modeType': 'Type it',

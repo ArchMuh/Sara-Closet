@@ -35,6 +35,8 @@ function upcItemDb({ key, keyType = '3scale', fetchImpl = fetch, timeoutMs = 800
             size: it.size,
             category: it.category,
             url: Array.isArray(it.offers) && it.offers[0] && it.offers[0].link ? it.offers[0].link : null,
+            image: Array.isArray(it.images) ? it.images.find((x) => typeof x === 'string') : null,
+            price: price(it),
             source: 'UPCitemdb',
             sourceKind: 'barcodeDatabase',
           }),
@@ -42,6 +44,13 @@ function upcItemDb({ key, keyType = '3scale', fetchImpl = fetch, timeoutMs = 800
       };
     },
   };
+}
+
+function price(it) {
+  const offers = Array.isArray(it.offers) ? it.offers : [];
+  const o = offers.find((x) => x && typeof x.price === 'number' && x.price > 0);
+  if (o) return `${o.price.toFixed(2)} ${o.currency || 'USD'}`;
+  return typeof it.lowest_recorded_price === 'number' && it.lowest_recorded_price > 0 ? `${it.lowest_recorded_price.toFixed(2)} ${it.currency || 'USD'}` : null;
 }
 
 module.exports = { upcItemDb };
