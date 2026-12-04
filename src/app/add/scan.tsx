@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SaraVision } from '../../../modules/sara-vision';
@@ -65,7 +65,7 @@ export default function Scan() {
   const [picked, setPicked] = useState<ClassifiedCandidate | null>(null);
   const [imports, setImports] = useState<Record<ImportKey, boolean>>({ brand: true, styleCode: true, color: false, size: false, material: true, link: true });
   const cam = useRef<CameraView>(null);
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const lastScan = useRef('');
 
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
