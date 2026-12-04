@@ -9,6 +9,22 @@ const SLOT_WORDS = {
   accessory: 'accessory (bag, jewellery, belt, hat, scarf, eyewear or similar)',
 };
 
+/**
+ * How the pieces go on the body. Without this, image models merge two jackets into one hybrid, move a
+ * collar or lining from one piece to another, or invent an extra tee.
+ */
+function layeringRules(items) {
+  const has = (slot) => items.some((it) => it.slot === slot);
+  const rules = [
+    'Each reference image is ONE separate item. Keep every item separate and complete: never merge two items into one garment, never move a collar, lining, sleeve, cuff, buckle or any other part from one item to another, and never show the same item twice.',
+  ];
+  if (has('outerwear') && (has('top') || has('dress'))) {
+    rules.push(`Layering from the body outwards: first the ${has('dress') ? 'dress' : 'top'}, then the outerwear as the single outermost layer, worn open so the ${has('dress') ? 'dress' : 'top'} underneath is clearly visible at the front. Only the outerwear's own sleeves show on the arms.`);
+  }
+  rules.push('Wear exactly the listed items: no extra t-shirt, shirt, jacket, scarf or other garment that is not listed.');
+  return rules.join(' ');
+}
+
 function clean(s, max = 80) {
   return typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ,.'&()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
@@ -51,7 +67,8 @@ function selfTryOnPrompt({ items, selfCount, hasFace = false }) {
     'Identity must be preserved exactly: the same face and facial features, expression style, skin tone, hair colour, hairstyle and length, beard or makeup, age and height.',
     'The body must stay exactly as in the person\'s photos: the same weight, build, belly, chest, shoulder width, waist, hips, thighs, arms and proportions. If the person is heavier, curvier, shorter or broader, show them exactly so, with the clothes draping and fitting over their real body (for example a shirt that sits over the belly). Never slim, tone, lengthen, reshape, beautify or de-age them; only their clothes change.',
     'Remove the clothes the person is wearing in their own photos and replace them with the outfit. Every outfit item must be visible and worn naturally (clothes worn, shoes on the feet, bags carried, jewellery, belts, hats and eyewear worn), and must fit this person’s real body realistically.',
-    'Reproduce each item faithfully: exact colours, fabric, pattern and print (keep fine stripes, checks and textures visible), logos, cut, length and hardware. Do not add clothing or accessories that are not in the item images, except plain underlayers only if needed for modesty.',
+    'Reproduce each item faithfully: exact colours, fabric, pattern and print (keep fine stripes, checks and textures visible), logos, cut, length and hardware. Do not add clothing or accessories that are not in the item images.',
+    layeringRules(items),
     'Plain light-grey or off-white studio background, soft natural lighting, a relaxed natural standing pose, the whole body including shoes in frame, photorealistic. No text, no watermark.',
   ].join(' ');
 }
@@ -63,12 +80,13 @@ function tryOnPrompt({ items, person = 'woman' } = {}) {
   return [
     `Create a full-length, head-to-toe editorial fashion photo of ${who} wearing ALL of the items shown in the ${items.length} reference images together as one outfit (${list}).`,
     'Every item must be clearly visible and worn or carried naturally: clothes worn, shoes on the feet, bags carried or on the shoulder, jewellery, belts, hats and eyewear worn.',
-    'Reproduce each item faithfully: exact colours, fabric, pattern, print, logos, cut, length and hardware. Do not add any clothing or accessories that are not in the reference images, except plain underlayers only if needed for modesty.',
+    'Reproduce each item faithfully: exact colours, fabric, pattern, print, logos, cut, length and hardware. Do not add any clothing or accessories that are not in the reference images.',
+    layeringRules(items),
     'Minimal premium retail look: plain light-grey or off-white studio background, soft natural lighting, relaxed standing pose, the whole body including shoes in frame. No text, no watermark.',
   ].join(' ');
 }
 
-module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, SLOT_WORDS };
+module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, layeringRules, SLOT_WORDS };
 
 /** Builds the detection prompt and JSON schema from the app's own vocabulary (sent by the app). */
 function analyzeRequest(vocab) {

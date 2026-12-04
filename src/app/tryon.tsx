@@ -14,7 +14,7 @@ import { deleteFile, fileExists, fileUri, importLookPhoto, importMePhoto } from 
 import { useApp, type WardrobeSource } from '@/state/app';
 import { pickPhotoFromLibrary, takePhotoWithCamera } from '@/state/pick';
 import { Banner, Button, Chip, ChipRow, GarmentImage, Header, IconButton, Loading, Screen, Txt } from '@/ui/components';
-import { describeGarment } from '@/ui/outfit';
+import { aiLabel, describeGarment } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
 /**
@@ -91,7 +91,7 @@ export default function TryOn() {
     setBusy(true);
     setError(null);
     try {
-      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: describeGarment(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos });
+      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos });
       setResult(uri);
       setKeptId(null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);

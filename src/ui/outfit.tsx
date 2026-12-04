@@ -11,14 +11,29 @@ export function describeGarment(g: Garment | undefined): string {
   if (!g) return t('cat.unknown').toLowerCase();
   const type = g.subcategory && SUBCATEGORY_BY_ID[g.subcategory] ? tk('sub', g.subcategory) : g.category ? tk('cat', g.category) : t('cat.unknown');
   const color = g.primaryColor ? tk('color', g.primaryColor) : '';
-  const s = getLang() === 'ar' ? `${type} ${color}` : `${color} ${type}`;
-  return s.trim().toLowerCase();
+  // "denim jacket" already says denim: don't repeat the colour word.
+  const c = color.toLowerCase();
+  const tt = type.toLowerCase();
+  if (!c || tt.split(/\s+/).includes(c)) return tt;
+  return (getLang() === 'ar' ? `${tt} ${c}` : `${c} ${tt}`).trim();
 }
 
 /** A stored fabric for display: AI-read ids ("linen") in the user's language, typed text as typed. */
 export function fabricLabel(material: string | null | undefined): string {
   if (!material) return '';
   return MATERIAL_BY_ID[material] ? tk('fabric', material) : material;
+}
+
+/**
+ * What the AI is told a piece is: its own shop-style name when known ("Shearling-lined suede jacket"),
+ * otherwise colour + type, plus the fabric when the name doesn't already say it.
+ */
+export function aiLabel(g: Garment): string {
+  const base = g.name?.trim() || describeGarment(g);
+  const fabric = MATERIAL_BY_ID[g.material ?? ''] ? g.material! : g.material?.trim().slice(0, 30) || '';
+  const color = (g.primaryColor ?? '').replace(/([A-Z])/g, ' $1').toLowerCase();
+  const withColor = g.name && color && !base.toLowerCase().includes(color) ? `${color} ${base}` : base;
+  return fabric && !withColor.toLowerCase().includes(fabric.toLowerCase()) ? `${withColor}, ${fabric}` : withColor;
 }
 
 function reasonText(r: Reason, byId: Map<string, Garment>): string {
