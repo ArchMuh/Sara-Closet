@@ -102,6 +102,28 @@ const COLOR_WORDS = [
   'light blue', 'denim', 'indigo', 'teal', 'green', 'olive', 'khaki', 'sage', 'yellow', 'mustard', 'orange', 'rust',
   'red', 'burgundy', 'wine', 'pink', 'blush', 'rose', 'purple', 'lilac', 'lavender', 'gold', 'silver', 'multi', 'ecru',
 ];
+/** The brand's own website, for searching its catalogue by article reference. */
+const BRAND_DOMAINS: Record<string, string> = {
+  zara: 'zara.com', stradivarius: 'stradivarius.com', bershka: 'bershka.com', 'pull&bear': 'pullandbear.com',
+  pullandbear: 'pullandbear.com', 'massimo dutti': 'massimodutti.com', oysho: 'oysho.com', lefties: 'lefties.com',
+  'h&m': 'hm.com', mango: 'mango.com', uniqlo: 'uniqlo.com', cos: 'cos.com',
+};
+export function brandDomain(brand: string | null | undefined): string | null {
+  return brand ? (BRAND_DOMAINS[brand.trim().toLowerCase()] ?? null) : null;
+}
+
+/**
+ * A web search for a piece on its brand's own site (opened in the user's browser). Inditex sites list the
+ * article as "6704/441/010"; model/quality finds every colour, so it is searched without the colour.
+ */
+export function brandSearchQuery(brand: string, reference: string, barcode = ''): string {
+  const domain = brandDomain(brand);
+  const ref = reference.trim();
+  const short = /^\d{4}\/\d{3}\/\d{3}$/.test(ref) ? ref.slice(0, 8) : ref;
+  if (domain && short) return `site:${domain} "${short}"`;
+  return [brand, ref || barcode].map((x) => x.trim()).filter(Boolean).join(' ');
+}
+
 const BRAND_SITES: Record<string, string> = {
   zara: 'Zara', stradivarius: 'Stradivarius', bershka: 'Bershka', pullandbear: 'Pull&Bear', massimodutti: 'Massimo Dutti',
   oysho: 'Oysho', hm: 'H&M', mango: 'Mango', uniqlo: 'Uniqlo', cosstores: 'COS', cos: 'COS', lefties: 'Lefties',
