@@ -371,7 +371,7 @@ export const en = {
   'tryon.me.hint': 'Add a close-up of your face (needed) and 1–2 full-body photos. Tap a photo to remove it.',
   'tryon.me.add': 'Add a photo of yourself',
   'tryon.me.bodyTips': 'Full length, head to feet, standing straight, from about 2 metres away. Fitted clothes help keep your real shape.',
-  'tryon.me.faceTips': 'Your face should fill most of the photo: looking at the camera, good light, no sunglasses, nothing covering your face (hold the phone away from it).',
+  'tryon.me.faceTips': 'Your face should fill most of the photo: good light, no sunglasses, nothing covering your face (hold the phone away from it). Looking at the camera works best. A side view also works, but then the photo shows you turned to that side.',
   'tryon.me.faceTitle': 'A close-up of your face',
   'tryon.me.face': 'Face',
   'tryon.me.addTitle': 'A photo of yourself',

@@ -32,13 +32,39 @@ export function itemDir(itemId: string): string {
   return `${CLOSET}/${itemId}`;
 }
 
+/**
+ * Sizes the picker already reported, so an import can resize while decoding once instead of decoding the
+ * full-resolution photo twice (that second pass was most of the multi-second wait on a 12–48 MP photo).
+ */
+const knownSizes = new Map<string, { width: number; height: number }>();
+export function rememberSize(uri: string, width: number | undefined, height: number | undefined) {
+  if (width && height) knownSizes.set(uri, { width, height });
+  if (knownSizes.size > 20) knownSizes.delete(knownSizes.keys().next().value!);
+}
+
+/** Opens a photo capped to `maxEdge` on its long side, decoding it only once when the size is known. */
+async function renderCapped(uri: string, maxEdge: number) {
+  const ctx = ImageManipulator.manipulate(uri);
+  const known = knownSizes.get(uri);
+  if (known) {
+    if (Math.max(known.width, known.height) > maxEdge) ctx.resize(known.width >= known.height ? { width: maxEdge } : { height: maxEdge });
+    const ref = await ctx.renderAsync();
+    if (Math.max(ref.width, ref.height) <= maxEdge * 1.05) return ref;
+    // The reported size was wrong (e.g. rotated): fall back to capping from the decoded size.
+    const again = ImageManipulator.manipulate(uri);
+    again.resize(ref.width >= ref.height ? { width: maxEdge } : { height: maxEdge });
+    return again.renderAsync();
+  }
+  const ref = await ctx.renderAsync();
+  if (Math.max(ref.width, ref.height) <= maxEdge) return ref;
+  ctx.resize(ref.width >= ref.height ? { width: maxEdge } : { height: maxEdge });
+  return ctx.renderAsync();
+}
+
 /** Stores a photo of the user for "On me" try-on (downscaled; orientation fixed). Returns its relative path. */
 export async function importMePhoto(sourceUri: string): Promise<string> {
   ensureDirs();
-  const ctx = ImageManipulator.manipulate(sourceUri);
-  const ref = await ctx.renderAsync();
-  if (Math.max(ref.width, ref.height) > 1600) ctx.resize(ref.width >= ref.height ? { width: 1600 } : { height: 1600 });
-  const saved = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.88 });
+  const saved = await (await renderCapped(sourceUri, 1600)).saveAsync({ format: SaveFormat.JPEG, compress: 0.88 });
   const rel = `${ME}/me-${Date.now().toString(36)}.jpg`;
   new File(saved.uri).copySync(new File(Paths.document, rel));
   return rel;
@@ -94,14 +120,7 @@ export async function importOriginal(itemId: string, sourceUri: string): Promise
   ensureDirs();
   const d = dir(itemDir(itemId));
   if (!d.exists) d.create({ intermediates: true, idempotent: true });
-  const ctx = ImageManipulator.manipulate(sourceUri);
-  let ref = await ctx.renderAsync();
-  const longEdge = Math.max(ref.width, ref.height);
-  if (longEdge > 2048) {
-    ctx.resize(ref.width >= ref.height ? { width: 2048 } : { height: 2048 });
-    ref = await ctx.renderAsync();
-  }
-  const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
+  const saved = await (await renderCapped(sourceUri, 2048)).saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
   const rel = `${itemDir(itemId)}/original-${stamp()}.jpg`;
   new File(saved.uri).copySync(new File(Paths.document, rel));
   return { path: rel, width: saved.width, height: saved.height };

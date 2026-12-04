@@ -79,7 +79,7 @@ function selfTryOnPrompt({ items, selfCount, hasFace = false, body = '' }) {
   // A close-up of the face (sent first) is what makes the result recognisable: full-body phone photos
   // show the face too small to copy, and the model then invents a look-alike.
   const face = hasFace
-    ? `Image 1 is a close-up of this person's FACE${n > 1 ? `; images 2–${n} show their body` : ''}. The final photo must show exactly this face — the same eyes, eyebrows, nose, mouth, jaw, beard or facial hair shape and length, hairline, hair and skin tone — immediately recognisable as the same individual, not a look-alike. `
+    ? `Image 1 is a close-up of this person's FACE${n > 1 ? `; images 2–${n} show their body` : ''}. The final photo must show exactly this face — the same eyes, eyebrows, nose, mouth, jaw, beard or facial hair shape and length, hairline, hair and skin tone — immediately recognisable as the same individual, not a look-alike. Match the head angle to that close-up: if it shows the face from the side (profile) or at three-quarters, turn the head in the final photo to the same side and angle (the body may face forward), so the visible side of the face matches the close-up exactly; never invent a front view of a face that was only seen from the side. `
     : '';
   const list = items.map((it, i) => `image ${n + i + 1}: ${clean(it.label) || 'item'} — ${SLOT_WORDS[it.slot] || 'item'}`).join('; ');
   return [
@@ -245,7 +245,7 @@ function editTryOnPrompt({ changes = [], removes = [], hasFace = false }) {
   for (const r of removes) lines.push(`Remove the ${clean(r.label) || SLOT_WORDS[r.slot] || 'item'} completely${r.slot === 'shoes' ? ' (the person stands barefoot)' : ''}, and show what was underneath it naturally.`);
   return [
     'Image 1 is a photo of a person wearing an outfit. Edit image 1; do not make a new photo.',
-    hasFace ? 'Image 2 is a close-up of the same person\'s face, for reference only: keep their face exactly as it is.' : '',
+    hasFace ? 'Image 2 is a close-up of the same person\'s face, for reference only: keep their face and head angle exactly as in image 1.' : '',
     'Changes to make, and nothing else:',
     lines.map((l, i) => `${i + 1}. ${l}`).join(' '),
     'Keep everything else EXACTLY as in image 1: the same person, face, hair, skin tone, body shape and weight, the same pose and expression, the same background, lighting and framing, and every other piece of clothing and accessory unchanged.',

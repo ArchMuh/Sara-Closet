@@ -14,7 +14,7 @@ import { aiReady, aiTryOn, aiTryOnEdit, type ModelPerson } from '@/services/ai';
 import { deleteFile, fileExists, fileUri, importLookPhoto, importMePhoto } from '@/services/photos';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { pickPhotoFromLibrary, takePhotoWithCamera } from '@/state/pick';
-import { Banner, Button, Chip, ChipRow, GarmentImage, Hairline, Header, IconButton, Loading, Screen, Txt } from '@/ui/components';
+import { Banner, Button, Chip, ChipRow, GarmentImage, Hairline, Header, IconButton, Loading, Screen, Spinner, Txt } from '@/ui/components';
 import { aiLabel, describeGarment } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
@@ -58,6 +58,9 @@ export default function TryOn() {
   const ready = aiReady(app.settings);
   const mePhotos = app.settings.mePhotos.filter((p) => fileExists(p)).slice(-2);
   const meFace = app.settings.meFace && fileExists(app.settings.meFace) ? app.settings.meFace : null;
+  const [pendingMe, setPendingMe] = useState<{ kind: 'face' | 'body'; uri: string }[]>([]);
+  const pendingFace = pendingMe.find((p) => p.kind === 'face');
+  const pendingBody = pendingMe.filter((p) => p.kind === 'body');
   const needsMe = person === 'me' && !meFace;
   // Measurements: always for "On me"; for the Woman / Man model only if the user chose so.
   const body = app.settings.body;
@@ -65,16 +68,20 @@ export default function TryOn() {
 
   const addMePhoto = (kind: 'face' | 'body') => {
     const add = async (get: () => Promise<string | null>) => {
+      const uri = await get().catch(() => null);
+      if (!uri) return;
+      // Show the photo right away; storing it (resize, save) finishes in the background.
+      setPendingMe((p) => [...p, { kind, uri }]);
       try {
-        const uri = await get();
-        if (!uri) return;
         const rel = await importMePhoto(uri);
         if (kind === 'face') {
           deleteFile(meFace);
           await app.updateSetting('meFace', rel);
-        } else await app.updateSetting('mePhotos', [...mePhotos, rel].slice(-2));
+        } else await app.updateSetting('mePhotos', [...app.settings.mePhotos.filter((x) => fileExists(x)), rel].slice(-2));
       } catch {
         Alert.alert(t('photo.importFailed'));
+      } finally {
+        setPendingMe((p) => p.filter((x) => x.uri !== uri));
       }
     };
     Alert.alert(kind === 'face' ? t('tryon.me.faceTitle') : t('tryon.me.addTitle'), `${kind === 'face' ? t('tryon.me.faceTips') : t('tryon.me.bodyTips')}\n\n${t('tryon.me.consent')}`, [
@@ -175,8 +182,9 @@ export default function TryOn() {
         <View style={{ width: '100%', aspectRatio: 2 / 3, backgroundColor: c.photoBg }}>
           {shown ? <Image source={{ uri: shown }} style={{ flex: 1 }} contentFit="contain" transition={200} accessibilityLabel={t('tryon.title')} /> : null}
           {busy ? (
-            <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: 0, justifyContent: 'center', backgroundColor: shown ? 'rgba(255,255,255,0.7)' : undefined }}>
-              <Loading label={t('tryon.working')} />
+            <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: 0, justifyContent: 'center', alignItems: 'center', padding: space.md, backgroundColor: shown ? 'rgba(0,0,0,0.45)' : undefined }}>
+              {/* A solid card so the text reads on any photo, light or dark. */}
+              <Loading label={t('tryon.working')} style={{ backgroundColor: c.bg, borderWidth: 1, borderColor: c.text }} />
             </View>
           ) : null}
           {!shown && !busy ? (
@@ -231,7 +239,9 @@ export default function TryOn() {
                   </Txt>
                   <View style={{ flexDirection: 'row', gap: space.sm }}>
                     <View style={{ gap: 4 }}>
-                      {meFace ? (
+                      {pendingFace ? (
+                        <PendingThumb uri={pendingFace.uri} />
+                      ) : meFace ? (
                         <Pressable onPress={() => removeMePhoto(meFace)} accessibilityRole="button" accessibilityLabel={t('tryon.me.removeTitle')} style={{ width: 72, aspectRatio: 3 / 4, backgroundColor: c.photoBg }}>
                           <Image source={{ uri: fileUri(meFace) }} style={{ flex: 1 }} contentFit="cover" />
                         </Pressable>
@@ -249,7 +259,10 @@ export default function TryOn() {
                         <Image source={{ uri: fileUri(rel) }} style={{ flex: 1 }} contentFit="cover" />
                       </Pressable>
                     ))}
-                    {mePhotos.length < 2 ? (
+                    {pendingBody.map((p) => (
+                      <PendingThumb key={p.uri} uri={p.uri} />
+                    ))}
+                    {mePhotos.length + pendingBody.length < 2 ? (
                       <Pressable onPress={() => addMePhoto('body')} accessibilityRole="button" accessibilityLabel={t('tryon.me.add')} style={{ width: 72, aspectRatio: 3 / 4, borderWidth: 1, borderColor: c.hairline, alignItems: 'center', justifyContent: 'center' }}>
                         <Txt variant="labelStrong">+</Txt>
                       </Pressable>
@@ -271,7 +284,7 @@ export default function TryOn() {
                 icon="sparkle"
                 onPress={generate}
                 busy={busy && !canUpdate}
-                disabled={!pieces.length || needsMe || busy}
+                disabled={!pieces.length || needsMe || busy || pendingMe.length > 0}
               />
               {result ? (
                 <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -317,6 +330,18 @@ function Picker({ closet, slot, worn, onSlot, onPick }: { closet: Garment[]; slo
           {t('tryon.noneInCategory')}
         </Txt>
       )}
+    </View>
+  );
+}
+
+/** A photo that was just chosen, shown at once while it is being stored. */
+function PendingThumb({ uri }: { uri: string }) {
+  return (
+    <View style={{ width: 72, aspectRatio: 3 / 4 }} accessibilityLabel={t('common.loading')}>
+      <Image source={{ uri }} style={{ flex: 1 }} contentFit="cover" />
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' }}>
+        <Spinner color="#FFFFFF" />
+      </View>
     </View>
   );
 }

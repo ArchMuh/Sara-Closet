@@ -208,6 +208,7 @@ describe('image routes', () => {
     expect(req.keepIdentity).toBe(true);
     expect(req.prompt).toContain("Image 1 is a close-up of this person's FACE");
     expect(req.prompt).toContain('image 3: tee');
+    expect(req.prompt).toMatch(/if it shows the face from the side \(profile\).*turn the head in the final photo to the same side/);
     expect((await post('/v1/tryon', { person: 'me', items: [{ slot: 'top', label: 'tee', image: { mimeType: 'image/jpeg', data: 'AAAA' } }] })).status).toBe(400);
   });
 
