@@ -1,227 +1,331 @@
 # Sara Closet
 
-A photo-first wardrobe and outfit stylist for iOS and Android. Photograph a piece, check the suggestions, save it, and style it. No account, no barcode needed, and everything works offline.
+A photo-first AI wardrobe stylist for iOS and Android. You photograph your clothes; Sara catalogues them, turns them into clean studio product shots, and builds outfits from them. It explains each outfit and can show it on a model or on you.
 
-Built with **Expo SDK 58 · React Native 0.88 · TypeScript · Expo Router · EAS Build**. One codebase, using a development build (not Expo Go).
+- **App:** Expo SDK 58 · React Native 0.88 · TypeScript · Expo Router · SQLite · EAS Build and EAS Update. Built as a development build (with a custom native module), not for Expo Go.
+- **Server:** a small Node server with zero dependencies, deployed on Vercel. It holds every secret key and calls Google Gemini and the barcode providers.
+- **Principles:**
+  - Photos stay on the device unless the user turns AI photos on.
+  - The app sends only the minimum data needed.
+  - No secret key ever ships in the app.
+  - The app works offline.
+  - Nothing mocked or guessed is presented as a real result.
 
 ---
 
-## What's in the app
+## Contents
+
+1. [Feature overview](#1-feature-overview)
+2. [Architecture](#2-architecture)
+3. [The outfit engine](#3-the-outfit-engine)
+4. [AI features (server + Gemini)](#4-ai-features-server--gemini)
+5. [Barcode and price-tag lookup](#5-barcode-and-price-tag-lookup)
+6. [Subscriptions and credits (StoreKit)](#6-subscriptions-and-credits-storekit)
+7. [Privacy and security](#7-privacy-and-security)
+8. [Project layout](#8-project-layout)
+9. [Running, testing and building](#9-running-testing-and-building)
+10. [Server deployment](#10-server-deployment)
+11. [Costs](#11-costs)
+12. [Verification status](#12-verification-status)
+13. [Known limitations and open items](#13-known-limitations-and-open-items)
+
+---
+
+## 1. Feature overview
 
 | Area | What it does |
 |---|---|
-| **Add a piece** | *Take photo* (the main action) or *Choose photo*. One-piece-at-a-time guidance, a framing guide, corner-drag crop and optional background removal. The original is always kept, so you can redo the crop later. Photos are stored under the app's documents folder, never just a cache. |
-| **Suggestions** | On-device suggestions for type, main/accent colours, pattern and style. Formality and season are filled in only when the model is confident. Everything is editable. Brand, size, material and product ID are **never** guessed from a photo. |
-| **Recognition** | Runs on the device through the local `modules/sara-vision` Expo module: Apple Vision on iOS, Google ML Kit on Android. Colours, pattern and photo quality are computed in JS from a thumbnail. It sits behind a replaceable `RecognitionProvider` interface (`src/services/recognition.ts`). If recognition is unavailable or fails, the review screen says so and you enter details yourself. There is no mock model. |
-| **Style this piece / Build an outfit** | Optional occasion, weather (or a typed °C), coverage and *no heels* filters. Shows up to 3 genuinely different looks as a collage of your own photos, each with a one-sentence reason. Lock a piece, swap one piece, save a look, mark it worn. When the closet can't complete a look, you get the best partial outfit plus what's missing. |
-| **Engine** | Local scoring (`src/core/engine.ts`). Constraints are enforced first; a dress replaces top + bottom; accessories are optional. No paid key is needed. An optional AI reranker hook (`src/core/rerank.ts`) can only reorder looks the engine made, and every item ID is checked against the closet. |
-| **Barcode / price tag (optional)** | A small, skippable button on the review screen. Scans UPC/EAN with the camera, or reads the tag with OCR for brand, style code/SKU, colour and size, or you type the details. You can correct everything. |
-| **Product lookup (off by default)** | Calls **your** lookup server (`/backend`): barcode database first, then an authorised retailer feed, then brand + style code + colour search. Results are labelled **Exact Match / Possible Match / Not Found** with a source link. You choose which details to import, and your photo stays the main image. |
-| **Design** | Minimal black/white editorial UI with a SARA wordmark start screen. Today / Closet / Outfits / Settings, plus search and filters. Supports dark mode, screen-reader labels and 48 pt touch targets, and is Arabic/RTL-ready. The sample wardrobe is kept separate from your real closet. |
-| **Privacy** | Photos, the closet and saved looks stay on the device. Nothing is uploaded. Lookup sends only the barcode or the tag fields you confirmed, and the API keys live on the server. Settings includes **Export all data** (JSON, photos embedded) and **Delete all data**. |
-
-### Reliability cases handled
-
-- **Camera permission denied:** the app explains why, offers *Allow* or *Open settings*, and lets you choose a photo instead.
-- **Recognition unavailable or failed:** you can still save and enter details manually. *Save without a type* is allowed, and the piece shows as **Needs details**.
-- **Unclear photo:** you see dark, overexposed, blurry or no-garment-found warnings, and can retake.
-- **Lookup off, not configured, offline, failed or found nothing:** each case gets its own message, and the piece is never affected.
-- **Broken image reference:** a "Photo missing" placeholder replaces the image, the details are kept, and you can replace the photo.
-- **Abandoned add flow:** files are cleaned up. Orphaned photo folders are removed on the next launch.
+| **Add pieces** | Take or choose a photo. With AI on, the photo is first scanned for pieces. If there's one, its details are filled in automatically. If there are several (an outfit photo or a flat-lay), boxes appear on the photo: tap one, **Add all**, or keep the whole photo. You can crop with drag handles, remove the background on-device, and the original photo is always kept. |
+| **Automatic tagging** | The AI scan (`/v1/analyze`) returns a shop-style name, type, main and accent colours, pattern, styles, seasons, **fabric** (linen, silk, cotton, wool, denim, leather… 22 fabrics) and a short **cut note**, e.g. "hip-length front, longer curved back hem". Without AI, on-device recognition (Apple Vision / ML Kit, via `modules/sara-vision`) suggests the type, and colours and pattern are computed in JS. Everything stays editable. |
+| **AI studio photo** | Turns a phone photo into a white-background e-commerce product shot (ghost mannequin for clothes, a three-quarter view for shoes and bags). The prompt puts the **silhouette first**: exact length, hem shape (longer back, high-low, asymmetric) and proportions. It also carries a strict **"same physical item"** rule: no invented or removed straps, hardware, logos or pockets. The cut note and fabric are passed in. If the AI shot fails, the app falls back to an on-device cut-out, then to the cropped original. **New studio photo** redoes a shot later from the kept original. |
+| **Outfit suggestions** | A local, deterministic engine (no network, no cost). You can filter by occasion, weather (band or typed °C), coverage and *no heels*. It shows up to **50** genuinely different outfits, 10 at a time with **Show more**. Each comes with a one-sentence reason. You can lock a piece, swap one piece, save a look or mark it worn. When a look can't be completed, it shows the best partial outfit and what's missing. See [§3](#3-the-outfit-engine). |
+| **Proven look formulas** | 24 well-known outfit formulas, such as the Parisian stripes with jeans, the off-duty leather jacket, quiet-luxury knits, silk with denim, summer linen, and trench with denim. Outfits that follow one score higher and name it. |
+| **Fabric matching** | Fabric changes warmth, formality and pairing. Clashes (linen with wool, satin with fleece, denim on denim) are penalised hard, and classic mixes (silk with denim, cashmere with leather) are rewarded. Linen is never paired with wool, not even under a coat. |
+| **Inspiration** | **Similar looks on Pinterest** opens a Pinterest search for the outfit's combination (e.g. "white linen shirt beige trousers loafers outfit"). Only those words leave the phone. |
+| **See it on a model** | Generates one full-length photo of a model (woman or man) wearing every piece of the outfit, including the bag, shoes and accessories. The prompt has rules for layering (top under, jacket outermost, worn open), keeping pieces separate (never merged), **true real-world sizes** (product photos are cropped, so size is judged from details) and the exact-copy rule. |
+| **See it on me** | The same, on the user. It requires one face close-up plus up to two full-body photos, so the face, body shape, weight and skin tone are kept. Consent is shown before the photos are sent. It uses the higher-fidelity image model. |
+| **Barcode and price tags** | Scan a UPC/EAN/ITF-14 barcode or read the tag text, then the product card shows the image and price. **Add to wardrobe** is one tap. Zara/Stradivarius/Bershka/Pull&Bear/Massimo Dutti/Oysho in-store **ITF-14** codes are decoded into the article reference (e.g. `6704/441/010`) and size. **Find on {brand}** then searches the brand's own site. See [§5](#5-barcode-and-price-tag-lookup). |
+| **Plans** | A StoreKit subscription (Plus monthly/yearly) and credit packs for AI images. The Plans screen shows usage and estimated cost. **Currently unlimited for testing** (`TESTING_UNLIMITED = true`). |
+| **Design and languages** | Minimal black/white editorial UI with a SARA wordmark. Tabs: Today / Closet / Outfits / Settings. English and Arabic (RTL), dark mode, screen-reader labels and 48 pt targets. |
+| **Data control** | **Export all data** (one JSON file with the photos embedded) and **Delete all data**. A sample wardrobe is available for trying the app and is kept separate from the real closet. |
 
 ---
 
-## Project layout
+## 2. Architecture
 
 ```
-src/app/            Expo Router screens: (tabs)/ today · closet · outfits · settings; add/ camera · photo · review · scan; item/[id]; look/[id]; style
-src/core/           Pure TypeScript and unit-tested: taxonomy, colour analysis, suggestions, outfit engine, barcode/OCR parsing, match classification, rerank guard
-src/services/       Device services: SQLite (db.ts), persistent photos, pixel reading, recognition, lookup client, export/delete-all
-src/state/          App state (closet, looks, settings, theme, language) and the add-flow draft
-src/ui/             Design system: theme, hairline icons, components, collage, splash + tab bar
-src/i18n/           English + Arabic strings, RTL handling
-src/sample/         Sample wardrobe (illustrations, never stored in your closet)
-modules/sara-vision Local Expo module: labeling, OCR, background removal (Apple Vision / ML Kit)
-backend/            Optional lookup server (Node, no dependencies) that holds provider keys
-tools/              Asset generators (wordmark/icons, sample illustrations)
+┌──────────────────────────── Phone (Expo app) ────────────────────────────┐
+│  src/app (screens)  →  src/state (closet, draft, wallet)                 │
+│        │                    │                                            │
+│        ▼                    ▼                                            │
+│  src/core  — pure TS, unit-tested: engine, rules, looks, material,       │
+│              taxonomy, colour, tag/barcode parsing, detect, billing      │
+│        │                                                                 │
+│  src/services — SQLite, photo files, on-device vision, lookup client,    │
+│                 AI client, StoreKit (expo-iap), export/delete            │
+└──────────┬───────────────────────────────────────────────────────────────┘
+           │ HTTPS, only when the user turns a feature on
+           ▼                                   header x-sara-access: <access code>
+┌──────────── Sara server (backend/, Node, Vercel) ─────────────┐
+│ GET  /v1/health   status + which providers are configured     │
+│ POST /v1/lookup   barcode DB → retailer feed → search         │
+│ POST /v1/analyze  find + tag pieces in a photo (Gemini text)  │
+│ POST /v1/studio   product shot (Gemini image)                 │
+│ POST /v1/tryon    outfit on a model / on the user             │
+│ Rate limits per IP, input validation, keys only in env vars   │
+└──────────┬────────────────────────────────────────────────────┘
+           ▼
+   Google Gemini API · UPCitemdb · (optional) retailer feed / Google CSE
+```
+
+- **Storage:**
+  - SQLite (`expo-sqlite`) holds the `garments`, `outfits` and `settings` tables as JSON rows.
+  - Photos are files under the app's documents folder: original, crop, cut-out, AI shot and display image per piece.
+- **Updates:** `expo-updates` checks on launch. The `runtimeVersion` policy is `appVersion`, so a JS-only change ships with EAS Update and reaches every build with the same app version.
+- **Native code:**
+  - `modules/sara-vision`: a local Expo module for labeling, OCR and background removal (Apple Vision on iOS, ML Kit on Android).
+  - `expo-iap` for StoreKit and Play Billing.
+  - `plugins/`: config plugins for ML Kit dependencies and localized permission strings.
+
+---
+
+## 3. The outfit engine
+
+`src/core/engine.ts`, tuned in `src/core/rules.ts`. It is deterministic, offline and free.
+
+1. **Hard constraints:** occasion formality range, weather (warmth caps, excluded types), coverage, no heels, exclusions. Locked pieces are always kept, with a warning if they break a constraint.
+2. **Cores:** top + bottom pairs, or a dress, which replaces both. The top 80 cores go on to completion.
+3. **Completion:** shoes, a layer (required in the cold, optional in mild weather) and an optional accessory.
+4. **Scoring:**
+   - **Pair score** = a weighted mix of colour harmony (3), pattern (2), formality distance (2), style overlap (1) and **fabric compatibility (2)**. Fabric counts only when both fabrics are known.
+   - **Outfit score** = 0.6 × pairs + 0.2 × occasion fit + 0.2 × weather fit + bonuses − penalties.
+   - **Penalties:** extra colours, extra patterns, recently worn, an off-season fabric (−0.12 each), a **fabric clash** (−0.15 per clashing pair).
+   - **Bonuses:** a layer in cool weather, following a **look formula** (+0.05).
+5. **Diversity:** up to 50 outfits that genuinely differ from each other.
+6. **Validation:** every returned item ID is checked against the closet.
+7. **Reasons** (`Reason` codes rendered in `src/ui/outfit.tsx`): `lookFormula`, `neutralBase`, `tonal`, `complementary`, `analogous`, `allNeutral`, `singlePattern`, `layered`, `weatherFit`, `occasionFit`, `fabricPair`, `fabricWeather`, `styleMatch`, `dressLed`. The two strongest form the sentence.
+
+**Fabrics** (`src/core/material.ts`):
+- Each fabric has a warmth shift, a formality shift, a texture, a weight (light/mid/heavy) and a register (luxe/everyday/casual).
+- `materialOf()` reads free text, including compositions ("55% linen 45% cotton": the largest share wins), French/Spanish tag words and Arabic.
+
+**Look formulas** (`src/core/looks.ts`):
+- Each is a set of slot rules (subcategory, fabric, colour, pattern, neutral/colour).
+- They are written as style archetypes and deliberately don't use real people's names or photos.
+
+There's an optional AI reranking hook (`src/core/rerank.ts`). It may only reorder outfits the engine produced, and every ID is validated. No model is connected to it yet.
+
+---
+
+## 4. AI features (server + Gemini)
+
+AI is **off by default**. The user turns on *AI photos* in Settings and enters the server URL and access code.
+
+| Feature | Route | Model (default) | Sent from the phone | Approx. cost |
+|---|---|---|---|---|
+| Find and tag pieces | `/v1/analyze` | `gemini-3.1-flash-lite` | one photo (resized) + the app's tag vocabulary | ≈ $0.001 |
+| Studio product shot | `/v1/studio` | `gemini-3.1-flash-lite-image` | one photo, name, cut note, fabric | ≈ $0.034 |
+| Outfit on a model | `/v1/tryon` | `gemini-3.1-flash-image` | each piece's photo + a short label | ≈ $0.045 |
+| Outfit on me | `/v1/tryon` (`person: "me"`) | `gemini-3.1-flash-image` | face close-up (1024 px), ≤ 2 body photos (1536 px), the pieces | ≈ $0.045 |
+
+- **Model choice:** models are set by the env vars `GEMINI_IMAGE_MODEL`, `GEMINI_TEXT_MODEL` and `GEMINI_IDENTITY_MODEL`. Try-on uses the higher-fidelity model because, in side-by-side tests, the lite model dropped or invented small details such as bag hardware and handles. `gemini-3-pro-image` (≈ 13¢) is the stronger option if identity or detail still falls short.
+- **Prompts:** all in `backend/src/prompts.js`, unit-tested. User-supplied labels are stripped of characters that could inject instructions.
+- **Validation:** the server checks images (JPEG/PNG/WebP, base64) and limits the number of items. The app validates the detection JSON against its own vocabulary (`src/core/detect.ts`), so anything off-list is dropped.
+- **Charging:** credits are charged in the app only after a successful image (`src/state/billing.ts`).
+
+---
+
+## 5. Barcode and price-tag lookup
+
+- **Free and on by default:** only the barcode number is sent. Photos never are.
+  - **Without a server:** the app queries the free UPCitemdb trial endpoint directly.
+  - **With the Sara server:** the server tries a barcode database (UPCitemdb), then an authorised retailer feed (`RETAILER_FEED_FILE`, optional), then search (Google Programmable Search, optional).
+- **Results:** the product image and price come through when the database has them.
+- **Classification happens in the app**, not on the server (`src/core/match.ts`): **Exact / Possible / Not found**.
+  - *Exact* needs a GTIN match with no colour, size or brand conflict, or a feed match on brand + exact style code.
+  - Web results are at most *possible*.
+  - Two different "exact" products are downgraded.
+- **Tag reading** (`src/core/tag.ts`):
+  - OCR text is parsed for brand (including from the website printed on the tag), style code, colour, size and price. Currencies are matched as standalone words only (AED, DHS, SR, LE, EGP, €, $…).
+- **Inditex in-store ITF-14 codes:**
+  - Format: `0 · model(4) · quality(3) · colour(3) · size(2) · check`, e.g. `06704441010027` → `6704/441/010`, size S.
+  - These codes are not in any public product database. The app still checks the databases, then offers **Find on {brand}**: a `site:stradivarius.com "6704/441"` search opened in the in-app browser.
+  - Automatic matching against brand websites is **not** implemented. It would mean automatically pulling data from those sites, which they don't permit; it is a product decision.
+
+---
+
+## 6. Subscriptions and credits (StoreKit)
+
+`src/core/billing.ts` (pure, tested), `src/state/billing.ts`, `src/services/store.ts` (`expo-iap`, loaded lazily so older builds don't crash), `src/app/plans.tsx`.
+
+- **Products:**
+  - Subscriptions: `sara.plus.monthly`, `sara.plus.yearly`.
+  - Credit packs: `sara.credits.20`, `sara.credits.60` (consumable).
+- **Allowance:** 5 free trial AI images, then Plus includes 30 per month (the allowance resets monthly; unused images do not carry over). Packs add credits (no expiry in the current code).
+- **Always free:** the closet, outfit engine, barcode lookup, on-device vision, export and delete.
+- **`TESTING_UNLIMITED = true`:** every user currently has unlimited AI images. Set it to `false` before release.
+- **Not done yet:**
+  - The products must be created in App Store Connect (and Play Console).
+  - StoreKit needs a new native build.
+  - The server does not yet verify receipts or credits, so credit enforcement is client-side only. Add server-side verification before real charging.
+
+---
+
+## 7. Privacy and security
+
+- **On the device:** photos, the closet, looks and settings. Export and delete-all are in Settings.
+- **AI photos (opt-in):** sends only the photos needed for that action, plus short text labels, to the user's own Sara server, which forwards them to Google Gemini. "On me" shows a consent dialog first.
+- **Lookup:** sends only the barcode or the tag fields the user confirmed.
+- **Secrets:** API keys exist only as server environment variables (`GEMINI_API_KEY`, `UPCITEMDB_KEY`, `GOOGLE_CSE_KEY`). `SARA_ACCESS_CODE` gates the AI routes, so a leaked URL can't spend the quota. Rate limits: 30 requests per minute per IP by default; 8 AI images per minute per IP (analyze gets 4×).
+- **Untrusted model output:** detection JSON, rerank output and lookup candidates are all validated against the app's vocabulary and closet.
+- **App Store privacy answers:** if AI photos are used, declare that photos are sent to a third-party processor (Google) for the requested feature and not kept by the app's server. Check Google's API data terms for the tier used.
+
+---
+
+## 8. Project layout
+
+```
+src/app/                Expo Router screens
+  (tabs)/               index (Today) · closet · outfits · settings
+  add/                  index · camera · photo (crop, detect, studio) · review · scan (barcode/tag)
+  item/[id].tsx         piece details, edit, delete, new studio photo
+  look/[id].tsx         saved look
+  style.tsx             outfit builder (filters, 50 looks, swap/lock, Pinterest)
+  tryon.tsx             on a model / on me
+  plans.tsx             subscription, credits, usage
+src/core/               pure TypeScript, unit-tested
+  engine.ts rules.ts    outfit engine and its tunable rules
+  looks.ts              proven outfit formulas
+  material.ts           fabrics: reading, compatibility, weather
+  taxonomy.ts color.ts  types, colours, patterns, styles
+  detect.ts             AI detection → app tags (validation)
+  tag.ts match.ts       barcode/GTIN/ITF-14, tag OCR parsing, match classification
+  suggestions.ts        on-device label → type mapping
+  billing.ts rerank.ts  wallet maths; guarded AI rerank hook
+src/services/           db (SQLite) · photos (files, crop, resize) · recognition · lookup · ai · store (IAP) · dataio
+src/state/              app state, add-flow draft, wallet
+src/ui/                 theme, components, icons, outfit collage + reason sentences
+src/i18n/               en.ts, ar.ts (Arabic falls back to English per key)
+src/sample/             sample wardrobe
+modules/sara-vision/    local native module (Swift + Kotlin)
+plugins/                Expo config plugins
+backend/
+  src/server.js         routes, rate limits, validation
+  src/prompts.js        every AI prompt + detection schema
+  src/providers/        gemini.js · upcitemdb.js · feed.js · search.js
+  src/validate.js       candidate sanitising
+  api/index.js          Vercel entry · vercel.json rewrites /v1/* → api
+  __tests__/            server tests (fake providers, no network)
+.github/workflows/test-builds.yml   CI: unsigned iOS IPA (macOS) + Android APK
+.eas/build/ios-unsigned.yml         EAS custom build for the unsigned IPA
+tools/                  brand and sample image generators (Python)
 ```
 
 ---
 
-## Setup on Windows
+## 9. Running, testing and building
 
-You need **Node.js 20 LTS or newer** (https://nodejs.org) and **Git** (https://git-scm.com). You don't need Android Studio or Xcode: builds run in the cloud on EAS.
+Requirements: Node 20+ (the server targets Node 22), Git, and a free Expo account. Xcode and Android Studio are not needed; builds run on EAS or CI.
 
-In **PowerShell**:
-
-```powershell
-git clone https://github.com/archmuh/sara-closet.git
-cd sara-closet
-npm install
-
-# checks (no device needed)
-npm test               # 72 unit tests: engine, recognition mapping, barcode/OCR, match rules, lookup client + server
-npm run typecheck
-npx expo lint
+```bash
+npm install                 # add packages only with: npx expo install <pkg>
+npm test                    # app + server unit tests (Jest)
+npx tsc --noEmit            # typecheck
+npx expo lint               # lint
+(cd backend && npx jest)    # server tests on their own
+npx expo-doctor             # dependency check (needs network)
 ```
 
-> Always add packages with `npx expo install <package>` so the versions match SDK 58.
+**Development build** (required because of the native module):
 
-### 1. Create a development build (do this once)
-
-Sara uses its own native module (on-device vision), so **Expo Go can't run it**. Build a development client instead:
-
-```powershell
-npx eas-cli@latest login                # free Expo account
-npx eas-cli@latest init                 # links the project and writes the EAS projectId into app.json
-npx eas-cli@latest build -p android --profile development
-```
-
-When the build finishes, open the link or scan the QR code on your Android phone and install the APK. Then start the dev server on your PC:
-
-```powershell
-npm start                               # = expo start --dev-client
-```
-
-Open the **Sara Closet** dev app on the phone. It finds the server on the same Wi-Fi, or you can scan the QR code from the terminal. JS changes reload instantly. Rebuild only when native code or `app.json` plugins change.
-
-### 2. Android preview APK (share with testers)
-
-```powershell
-npx eas-cli@latest build -p android --profile preview      # installable .apk
-```
-
-### 3. Android production (Google Play)
-
-```powershell
-npx eas-cli@latest build -p android --profile production   # .aab, versionCode auto-incremented
-npx eas-cli@latest submit -p android --profile production  # needs a Play Console account + service-account key
-```
-
----
-
-## iOS: EAS cloud builds, TestFlight and the App Store (no Mac needed)
-
-**Prerequisites you must have (I can't create these for you):**
-
-1. **Apple Developer Program** membership: $99/year, at https://developer.apple.com/programs. A free Apple ID can't make device or TestFlight builds.
-2. A unique **bundle identifier**. `app.json` uses `com.saracloset.app` as a placeholder; change `ios.bundleIdentifier` (and `android.package`) to one you own before the first build.
-3. An **App Store Connect** app record for that bundle ID (https://appstoreconnect.apple.com → My Apps → +). EAS can create it on the first submit.
-
-**Signing:** when EAS asks *"Generate a new Apple Distribution Certificate / Provisioning Profile?"*, answer **yes** and log in with your Apple ID. EAS stores the credentials. You don't need Keychain or Xcode.
-
-```powershell
-# Internal iOS preview on registered devices (ad hoc)
-npx eas-cli@latest device:create                       # register each iPhone (opens a link on the phone)
-npx eas-cli@latest build -p ios --profile development  # dev client for those iPhones
-npx eas-cli@latest build -p ios --profile preview      # standalone ad-hoc build for those iPhones
-
-# TestFlight
-npx eas-cli@latest build -p ios --profile production
-npx eas-cli@latest submit -p ios --latest              # uploads to App Store Connect → TestFlight
-```
-
-After the upload, Apple processes the build (usually 10–30 minutes). Then, in App Store Connect → TestFlight:
-
-- Add **internal testers**: up to 100 people in your team, with no review.
-- **External testers** need a short Beta App Review.
-
-`ITSAppUsesNonExemptEncryption` is already set to `false`, so builds don't wait on the export-compliance question.
-
-**Before App Store review:**
-
-- **App Privacy:** answer "Data not collected". Photos and the closet stay on the device. If you turn on lookup, the barcode or tag text goes only to **your** server; declare that if your server logs it.
-- **Screenshots:** 6.7" and 6.5" iPhone sizes.
-- **Description:** describe only what the build actually does.
-- **Minimum iOS:** 16.4. Background removal (subject lifting) needs **iOS 17+**; on iOS 16 the button is hidden and crop still works.
-
----
-
-## Over-the-air (OTA) updates: change the app without rebuilding
-
-The app includes `expo-updates`. Builds check for an update **on every launch**, download it in the background and apply it on the next launch. Settings → *App updates* also has **Check for updates** and **Restart now**. This works for EAS builds and for the unsigned CI IPA/APK you sign yourself.
-
-**One-time setup:**
-
-```powershell
+```bash
 npx eas-cli@latest login
-npx eas-cli@latest init            # writes expo.extra.eas.projectId into app.json; commit it
+npx eas-cli@latest build -p android --profile development   # or -p ios after registering devices
+npm start                                                   # expo start --dev-client
 ```
 
-If you prefer, put the project ID in the GitHub repository variable `EAS_PROJECT_ID` instead (Settings → Secrets and variables → Actions → Variables). Then make **one new build**: builds made before the project ID existed can't receive updates.
+**Build profiles** (`eas.json`):
 
-**Ship an update (no new build):**
-
-```powershell
-npx eas-cli@latest update --channel preview --message "what changed"
-```
-
-- The CI IPA/APK and `--profile preview` builds listen on the `preview` channel; `--profile production` builds listen on `production`.
-- OTA updates can change JavaScript, screens, styling, strings and images.
-- They **cannot** change native code: new native packages, `app.json` plugins or permissions, icon/splash, or `modules/sara-vision`. For those, bump `version` in `app.json` and make a new build. Updates only reach builds with the same `version` (`runtimeVersion` policy `appVersion`).
-- App Store rules allow OTA bug fixes and improvements, but not changes to the app's core purpose.
-
-## Optional product lookup server
-
-The app never contains provider keys. Run the proxy anywhere Node 20+ runs: Render, Fly.io, Railway, a VPS, or Cloud Run.
-
-```powershell
-cd backend
-copy .env.example .env      # fill in keys you actually have
-node src/start.js           # http://localhost:8787  (GET /v1/health, POST /v1/lookup)
-```
-
-Then, in the app, go to **Settings → Product lookup**:
-
-1. Turn it on.
-2. Enter your server's **HTTPS** URL.
-3. Tap **Test connection**.
-
-You can also bake in a default URL at build time with `EXPO_PUBLIC_LOOKUP_URL` (it isn't a secret).
-
-The server returns raw candidates only. **The app does the Exact / Possible / Not Found classification itself** (`src/core/match.ts`), so a server can't promote a web result to "exact":
-
-- **Exact** requires either:
-  - a GTIN match from a barcode database or retailer feed with no colour/size/brand conflict, or
-  - a retailer-feed match on brand **and** exact style code.
-- **Web search** results are at most *possible*.
-- Two different "exact" products for one code are downgraded to *possible*.
-
----
-
-## External dependencies and what's not included
-
-| Dependency | Status / what you need |
+| Profile | Use |
 |---|---|
-| **Expo account** | Free. Needed for EAS Build and Submit. |
-| **Apple Developer Program** | $99/yr. Needed for any iOS device build, TestFlight and the App Store. |
-| **Google Play Console** | $25 one-time. Needed for Play distribution; a service-account JSON is needed for `eas submit`. |
-| **Apple Vision** (iOS) | Built in, on-device. Classification and OCR work on iOS 16.4+; background removal needs iOS 17+. |
-| **Google ML Kit** (Android) | Labeling and OCR models are bundled and work offline. **Subject segmentation is a beta Play-services API**: the model downloads on first use, and it's unavailable on devices without Google Play services. When it's unavailable, the app hides background removal. |
-| **UPCitemdb** | Without a key, the server uses the free *trial* endpoint, which is heavily rate-limited (test use only). Production needs a paid key. Coverage of fashion barcodes is partial. |
-| **Retailer / brand feed** | You need a feed you're **authorised** to use, such as an affiliate network or brand partnership. Put it in a JSON file and set `RETAILER_FEED_FILE`. None is bundled. |
-| **Search provider** | A Google Programmable Search Engine adapter is included. Check Google's current availability and terms for the Custom Search JSON API before relying on it. Other providers can be added in `backend/src/providers/`. |
-| **Optional AI reranker** | Only the guarded interface is included. No model or API is called by default. |
+| `development` / `development-simulator` | dev client |
+| `preview` | internal APK / ad-hoc iOS |
+| `ios-unsigned` | unsigned IPA (custom build, channel `preview`) for sideloading |
+| `production` | store builds (AAB, auto-incremented versions) |
 
-Nothing in the app fakes a lookup result or a recognition result. If a provider isn't configured, the UI says so.
+**Over-the-air updates** (JS-only changes):
 
----
+```bash
+npx eas-cli@latest update --branch preview --environment preview --message "what changed"
+```
 
-## Verification status (what I actually ran)
+- Builds on the `preview` channel pick the update up on the next launch, and apply it on the launch after.
+- A **new build** is needed when native code, plugins, permissions, icon or splash change. Bump `version` in `app.json` when that happens.
+- `expo-iap` was added after the current IPA, so StoreKit needs a new build.
 
-Run in the cloud dev container (Linux, no phone or emulator: the container has no KVM):
-
-- ✅ `npm test`: 72 tests passing (outfit engine, suggestion mapping, colour analysis, GTIN/UPC-E, tag OCR parsing, match classification, rerank guard, lookup client, lookup server).
-- ✅ `npx tsc --noEmit`: no errors.
-- ✅ `npx expo lint`: no errors or warnings.
-- ✅ `npx expo export --platform android`: the JS bundle builds.
-- ⏳ Android release APK (`expo prebuild` + `gradlew assembleRelease`): see "Android APK build" below.
-- ❌ **Not run:** EAS cloud builds, any iOS build, and running the app on a physical device. These need your Expo/Apple accounts and a phone. The iOS Swift module (`modules/sara-vision/ios`) has not been compiled.
+**Store release checklist:**
+- Replace the placeholder `com.saracloset.app` bundle ID and package name.
+- Set `TESTING_UNLIMITED = false`.
+- Create the IAP products.
+- Add server-side receipt verification.
+- Fill in App Privacy.
+- Review the wordmark for trademark look-alike risk: its overlapping-letters style resembles a well-known fashion logo.
 
 ---
 
-## Brand assets
+## 10. Server deployment
 
-`python tools/generate-brand.py` regenerates `assets/brand/*`: the wordmark, app icon, adaptive icon and splash preview. The wordmark uses **Bodoni Moda** (SIL Open Font License); the UI uses **Inter** (OFL).
+The server is zero-dependency Node. It auto-deploys to Vercel from this repo (`backend/`). It can also run anywhere with `node backend/src/start.js` (port 8787).
 
-The overlapping SARA layout imitates a well-known fashion brand's logo style. Have it checked for trademark or "confusing similarity" concerns before publishing, since store review can flag look-alike branding.
+| Env var | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Google AI Studio key. Empty = AI routes off |
+| `GEMINI_IMAGE_MODEL` / `GEMINI_TEXT_MODEL` / `GEMINI_IDENTITY_MODEL` | model overrides (defaults in §4) |
+| `SARA_ACCESS_CODE` | passphrase the app must send (strongly recommended) |
+| `IMAGE_RATE_LIMIT_PER_MIN` / `RATE_LIMIT_PER_MIN` | per-IP limits (8 / 30) |
+| `UPCITEMDB_KEY`, `UPCITEMDB_KEY_TYPE` | paid barcode DB key (empty = free trial endpoint) |
+| `RETAILER_FEED_FILE` | an authorised product feed (JSON) |
+| `GOOGLE_CSE_KEY`, `GOOGLE_CSE_ID` | optional style-code search |
+
+See `backend/.env.example`. Never commit `.env`. In the app, Settings → *Sara server URL* and *Access code*, then **Test connection**.
+
+---
+
+## 11. Costs
+
+- **Free on every plan:** the closet, outfit engine, look formulas, fabric matching, barcode lookup (trial endpoint) and on-device vision.
+- **Per AI image:** about $0.034 (studio) or $0.045 (try-on). Tagging a photo costs about $0.001.
+- **Example:** building a 300-piece closet with studio shots costs about $10. A further 100 try-on looks cost about $4.50.
+- Exact prices depend on Google's current Gemini pricing. Check them before setting plan prices.
+
+---
+
+## 12. Verification status
+
+These were run in a Linux cloud container, with no phone, emulator or simulator:
+
+- ✅ `npm test`: **121 app tests** (engine, looks, fabrics, detection mapping, barcode/ITF-14/OCR parsing, match rules, billing, lookup client).
+- ✅ Server tests: **25** (routes, auth, rate limits, prompts, validation).
+- ✅ `npx tsc --noEmit` and `npx expo lint`: clean.
+- ✅ EAS Update publishes to the `preview` branch.
+- ✅ The live server responds (auth enforced). `/v1/lookup` returns product image and price.
+- ✅ Live Gemini checks done during development:
+  - **Detection:** fabric read correctly on test photos (cotton shirt, wool trousers, knit sweater, fleece hoodie, denim jeans, leather sneakers, linen jacket).
+  - **Studio shot:** kept a jacket's longer curved back hem.
+  - **Model choice:** the higher-fidelity model kept a bag's handles and hardware where the lite model didn't.
+  - **On me:** a face close-up improved identity.
+- ⚠️ Some live tests used AI-generated test photos, not real user photos.
+- ❌ Not verified here: the app running on a physical device after the latest updates (it is tested on the owner's iPhone via OTA), StoreKit purchases, and Android Play Billing.
+
+---
+
+## 13. Known limitations and open items
+
+- **Credits are unlimited** (`TESTING_UNLIMITED`). Credits aren't verified on the server.
+- **Inditex in-store codes** can't be matched automatically; the user searches the brand's site. Fashion coverage in free barcode databases is partial.
+- **Fabric from a photo is an estimate.** Look-alikes (viscose vs silk, polyester vs satin) can be confused, so it stays editable. A care-label composition typed in or read by OCR wins.
+- **Image models can still drift** on small details. The prompts and model choice reduce it but can't guarantee it. **New studio photo** and **Make another** regenerate.
+- **Old pieces** saved before the fabric and cut-note feature have no cut note until they're re-scanned.
+- **Pinterest** is opened in the browser; the app doesn't pull pins. That needs Pinterest API approval and isn't allowed for this use.
+- **Celebrity looks** are captured as generic formulas, not named people.
+- **Release blockers:** the bundle IDs are placeholders, the IAP products don't exist yet, and the wordmark needs a trademark review.
