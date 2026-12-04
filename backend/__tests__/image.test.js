@@ -46,6 +46,7 @@ describe('prompts', () => {
     expect(p).toMatch(/white/i);
     expect(p).toMatch(/Do not add/);
     expect(p).toMatch(/silhouette/);
+    expect(p).toMatch(/Do not add anything that is not visible/);
   });
   it('studio prompt carries shape notes and fabric when known', () => {
     const p = studioPrompt({ label: 'jacket', details: 'hip length front, longer curved back hem', material: 'linen' });
@@ -135,6 +136,8 @@ describe('image routes', () => {
     const req = requests.at(-1);
     expect(req.images.map((i) => i.data)).toEqual(['AAAA', 'BBBB', 'CCCC']);
     expect(req.prompt).toContain('bag');
+    expect(req.keepIdentity).toBe(true); // higher-fidelity model
+    expect(req.prompt).toMatch(/SAME physical item/);
   });
 
   it('finds and tags the pieces in a photo using the app vocabulary', async () => {

@@ -205,7 +205,8 @@ function createLookupHandler({
           return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length, hasFace: body.selfFace === true }), images, aspectRatio: '2:3', keepIdentity: true });
         }
         const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
-        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person }), images: items.map((it) => it.image), aspectRatio: '2:3' });
+        // The higher-fidelity model: the lite one drops or invents details (bag hardware, handles) in full-body shots.
+        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person }), images: items.map((it) => it.image), aspectRatio: '2:3', keepIdentity: true });
       }
       return send(res, 404, { error: 'not found' });
     } catch (e) {

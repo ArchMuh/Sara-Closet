@@ -21,10 +21,15 @@ function layeringRules(items) {
   if (has('outerwear') && (has('top') || has('dress'))) {
     rules.push(`Layering from the body outwards: first the ${has('dress') ? 'dress' : 'top'}, then the outerwear as the single outermost layer, worn open so the ${has('dress') ? 'dress' : 'top'} underneath is clearly visible at the front. Only the outerwear's own sleeves show on the arms.`);
   }
+  rules.push(EXACT_COPY);
   rules.push('Wear exactly the listed items: no extra t-shirt, shirt, jacket, scarf or other garment that is not listed.');
   rules.push('Keep every item at its true real-world size and proportions relative to the body. The reference photos are cropped to fill the frame, so do NOT judge size from how big an item looks in its photo: judge it from its own details (handle and strap length, strap width, hardware, buttons, zips, stitching, logo size). A small or mini bag stays small, a clutch stays clutch-sized; never enlarge or shrink bags, shoes, jewellery, belts, hats or eyewear, and keep each garment\'s own length and fit.');
   return rules.join(' ');
 }
+
+/** Shared "same physical item" rule: image models like to embellish bags, shoes and hardware. */
+const EXACT_COPY =
+  'Each item must be the SAME physical item, not a similar one: copy its exact outline and shape, and every seam, panel, pocket, flap, strap, handle, buckle, clasp, zip, chain, stud, logo and label in the same number, size, colour and position. Do not add anything that is not visible in its photo (no extra straps, chains, charms, tassels, pockets, studs, quilting, stitching, logos, monograms or hardware), do not remove or simplify anything, and do not restyle or improve the design.';
 
 function clean(s, max = 80) {
   return typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ,.'&()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -46,7 +51,9 @@ function studioPrompt({ label, details, material } = {}) {
     'Clothing: ghost-mannequin style, with natural three-dimensional shape and volume as if worn by an invisible mannequin; neat and smoothed, no hanger, no hands, no mannequin, no body.',
     'Shoes, bags and accessories: a clean three-quarter studio product view.',
     'Pure white (#FFFFFF) seamless background, soft even studio lighting, a subtle natural shadow under the item.',
-    'Keep the exact colour, fabric texture, pattern, print, logos, stitching, buttons, zips, hardware and proportions of the original item. Do not add, remove or invent any details. No text, no watermark.',
+    'Keep the exact colour, fabric texture, pattern, print, logos, stitching, buttons, zips, hardware and proportions of the original item.',
+    EXACT_COPY,
+    'Only the background, lighting and smoothing of wrinkles may change. No text, no watermark.',
   ].filter(Boolean).join(' ');
 }
 
