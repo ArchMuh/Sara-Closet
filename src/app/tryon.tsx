@@ -48,21 +48,25 @@ export default function TryOn() {
   const existing = saved?.modelPhoto && fileExists(saved.modelPhoto) ? fileUri(saved.modelPhoto) : null;
   const shown = result ?? existing;
   const ready = aiReady(app.settings);
-  const mePhotos = app.settings.mePhotos.filter((p) => fileExists(p));
-  const needsMe = person === 'me' && !mePhotos.length;
+  const mePhotos = app.settings.mePhotos.filter((p) => fileExists(p)).slice(-2);
+  const meFace = app.settings.meFace && fileExists(app.settings.meFace) ? app.settings.meFace : null;
+  const needsMe = person === 'me' && !meFace;
 
-  const addMePhoto = () => {
+  const addMePhoto = (kind: 'face' | 'body') => {
     const add = async (get: () => Promise<string | null>) => {
       try {
         const uri = await get();
         if (!uri) return;
         const rel = await importMePhoto(uri);
-        await app.updateSetting('mePhotos', [...mePhotos, rel].slice(-3));
+        if (kind === 'face') {
+          deleteFile(meFace);
+          await app.updateSetting('meFace', rel);
+        } else await app.updateSetting('mePhotos', [...mePhotos, rel].slice(-2));
       } catch {
         Alert.alert(t('photo.importFailed'));
       }
     };
-    Alert.alert(t('tryon.me.addTitle'), t('tryon.me.consent'), [
+    Alert.alert(kind === 'face' ? t('tryon.me.faceTitle') : t('tryon.me.addTitle'), `${kind === 'face' ? t('tryon.me.faceTips') : t('tryon.me.bodyTips')}\n\n${t('tryon.me.consent')}`, [
       { text: t('today.takePhoto'), onPress: () => add(takePhotoWithCamera) },
       { text: t('today.choosePhoto'), onPress: () => add(pickPhotoFromLibrary) },
       { text: t('common.cancel'), style: 'cancel' },
@@ -77,7 +81,8 @@ export default function TryOn() {
         style: 'destructive',
         onPress: async () => {
           deleteFile(rel);
-          await app.updateSetting('mePhotos', mePhotos.filter((p) => p !== rel));
+          if (rel === meFace) await app.updateSetting('meFace', null);
+          else await app.updateSetting('mePhotos', mePhotos.filter((p) => p !== rel));
         },
       },
     ]);
@@ -86,7 +91,7 @@ export default function TryOn() {
     setBusy(true);
     setError(null);
     try {
-      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: describeGarment(p.g), photo: p.g.photo })), person, mePhotos);
+      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: describeGarment(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos });
       setResult(uri);
       setKeptId(null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
@@ -155,13 +160,27 @@ export default function TryOn() {
                     {t('tryon.me.hint')}
                   </Txt>
                   <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    <View style={{ gap: 4 }}>
+                      {meFace ? (
+                        <Pressable onPress={() => removeMePhoto(meFace)} accessibilityRole="button" accessibilityLabel={t('tryon.me.removeTitle')} style={{ width: 72, aspectRatio: 3 / 4, backgroundColor: c.photoBg }}>
+                          <Image source={{ uri: fileUri(meFace) }} style={{ flex: 1 }} contentFit="cover" />
+                        </Pressable>
+                      ) : (
+                        <Pressable onPress={() => addMePhoto('face')} accessibilityRole="button" accessibilityLabel={t('tryon.me.faceTitle')} style={{ width: 72, aspectRatio: 3 / 4, borderWidth: 1, borderColor: c.text, alignItems: 'center', justifyContent: 'center' }}>
+                          <Txt variant="labelStrong">+</Txt>
+                        </Pressable>
+                      )}
+                      <Txt variant="small" muted>
+                        {t('tryon.me.face')}
+                      </Txt>
+                    </View>
                     {mePhotos.map((rel) => (
                       <Pressable key={rel} onPress={() => removeMePhoto(rel)} accessibilityRole="button" accessibilityLabel={t('tryon.me.removeTitle')} style={{ width: 72, aspectRatio: 3 / 4, backgroundColor: c.photoBg }}>
                         <Image source={{ uri: fileUri(rel) }} style={{ flex: 1 }} contentFit="cover" />
                       </Pressable>
                     ))}
-                    {mePhotos.length < 3 ? (
-                      <Pressable onPress={addMePhoto} accessibilityRole="button" accessibilityLabel={t('tryon.me.add')} style={{ width: 72, aspectRatio: 3 / 4, borderWidth: 1, borderColor: c.hairline, alignItems: 'center', justifyContent: 'center' }}>
+                    {mePhotos.length < 2 ? (
+                      <Pressable onPress={() => addMePhoto('body')} accessibilityRole="button" accessibilityLabel={t('tryon.me.add')} style={{ width: 72, aspectRatio: 3 / 4, borderWidth: 1, borderColor: c.hairline, alignItems: 'center', justifyContent: 'center' }}>
                         <Txt variant="labelStrong">+</Txt>
                       </Pressable>
                     ) : null}

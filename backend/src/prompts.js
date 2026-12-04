@@ -31,12 +31,17 @@ function studioPrompt({ label } = {}) {
  * "On me": dress the person in the first selfCount photos in every supplied item, keeping them recognisably
  * themselves (face, body shape, skin tone, hair). Item images follow the person's photos.
  */
-function selfTryOnPrompt({ items, selfCount }) {
+function selfTryOnPrompt({ items, selfCount, hasFace = false }) {
   const n = selfCount;
   const people = n === 1 ? 'image 1 shows' : `images 1–${n} show`;
+  // A close-up of the face (sent first) is what makes the result recognisable: full-body phone photos
+  // show the face too small to copy, and the model then invents a look-alike.
+  const face = hasFace
+    ? `Image 1 is a close-up of this person's FACE${n > 1 ? `; images 2–${n} show their body` : ''}. The final photo must show exactly this face — the same eyes, eyebrows, nose, mouth, jaw, beard or facial hair shape and length, hairline, hair and skin tone — immediately recognisable as the same individual, not a look-alike. `
+    : '';
   const list = items.map((it, i) => `image ${n + i + 1}: ${clean(it.label) || 'item'} — ${SLOT_WORDS[it.slot] || 'item'}`).join('; ');
   return [
-    `Virtual try-on. ${people} one real person. Create a new full-length, head-to-toe photo of THIS SAME PERSON wearing ALL of the clothing and accessories from the remaining images together as one outfit (${list}).`,
+    `${face}Virtual try-on. ${people} one real person. Create a new full-length, head-to-toe photo of THIS SAME PERSON wearing ALL of the clothing and accessories from the remaining images together as one outfit (${list}).`,
     'Identity must be preserved exactly: the same face and facial features, expression style, skin tone, hair colour, hairstyle and length, beard or makeup, age and height.',
     'The body must stay exactly as in the person\'s photos: the same weight, build, belly, chest, shoulder width, waist, hips, thighs, arms and proportions. If the person is heavier, curvier, shorter or broader, show them exactly so, with the clothes draping and fitting over their real body (for example a shirt that sits over the belly). Never slim, tone, lengthen, reshape, beautify or de-age them; only their clothes change.',
     'Remove the clothes the person is wearing in their own photos and replace them with the outfit. Every outfit item must be visible and worn naturally (clothes worn, shoes on the feet, bags carried, jewellery, belts, hats and eyewear worn), and must fit this person’s real body realistically.',

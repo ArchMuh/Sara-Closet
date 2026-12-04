@@ -133,6 +133,7 @@ describe('image routes', () => {
     const res = await post('/v1/tryon', {
       person: 'me',
       self: [{ mimeType: 'image/jpeg', data: 'SELF1' }, { mimeType: 'image/jpeg', data: 'SELF2' }],
+      selfFace: true,
       items: [{ slot: 'top', label: 'tee', image: { mimeType: 'image/jpeg', data: 'AAAA' } }],
     });
     expect(res.status).toBe(200);
@@ -140,6 +141,7 @@ describe('image routes', () => {
     expect(req.images.map((i) => i.data)).toEqual(['SELF1', 'SELF2', 'AAAA']);
     expect(req.prompt).toContain('THIS SAME PERSON');
     expect(req.keepIdentity).toBe(true);
+    expect(req.prompt).toContain("Image 1 is a close-up of this person's FACE");
     expect(req.prompt).toContain('image 3: tee');
     expect((await post('/v1/tryon', { person: 'me', items: [{ slot: 'top', label: 'tee', image: { mimeType: 'image/jpeg', data: 'AAAA' } }] })).status).toBe(400);
   });

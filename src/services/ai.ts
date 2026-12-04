@@ -135,7 +135,7 @@ export async function aiTryOn(
   s: AiSettings,
   items: { slot: Slot; label: string; photo: PhotoRef | null | undefined }[],
   person: ModelPerson,
-  mePhotos: string[] = [],
+  me: { face: string | null; body: string[] } = { face: null, body: [] },
 ): Promise<string> {
   const payload: { slot: Slot; label: string; image: { mimeType: string; data: string } }[] = [];
   for (const it of items) {
@@ -146,11 +146,14 @@ export async function aiTryOn(
   if (!payload.length) throw new AiError('None of these pieces has a photo', 'failed');
   // "On me": the user's own photos go first, only for this request (the server doesn't keep them).
   const self: { mimeType: string; data: string }[] = [];
+  const hasFace = person === 'me' && !!me.face && fileExists(me.face);
   if (person === 'me') {
-    for (const rel of mePhotos.slice(0, 3)) if (fileExists(rel)) self.push(await encode(fileUri(rel), 1024));
+    // Face first, then body photos at a higher resolution so the person's shape and details survive.
+    if (hasFace) self.push(await encode(fileUri(me.face!), 1024));
+    for (const rel of me.body.slice(0, 2)) if (fileExists(rel)) self.push(await encode(fileUri(rel), 1536));
     if (!self.length) throw new AiError('Add a photo of yourself first', 'failed');
   }
-  const out = await post(s, '/v1/tryon', { items: payload, person, ...(self.length ? { self } : {}) });
+  const out = await post(s, '/v1/tryon', { items: payload, person, ...(self.length ? { self, selfFace: hasFace } : {}) });
   return saveTemp(out, 'ai-tryon');
 }
 

@@ -202,7 +202,7 @@ function createLookupHandler({
         if (body.person === 'me') {
           if (!self.length) return send(res, 400, { error: 'at least one photo of yourself required' });
           const images = [...self, ...items.map((it) => it.image)];
-          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length }), images, aspectRatio: '2:3', keepIdentity: true });
+          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length, hasFace: body.selfFace === true }), images, aspectRatio: '2:3', keepIdentity: true });
         }
         const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
         return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person }), images: items.map((it) => it.image), aspectRatio: '2:3' });

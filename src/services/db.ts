@@ -31,7 +31,8 @@ export interface Settings {
   accessCode: string;
   /** Who wears the looks in "See it on a model". */
   modelPerson: 'woman' | 'man' | 'neutral' | 'me';
-  /** Photos of the user for "On me" try-on (relative paths, up to 3). */
+  /** "On me" try-on: a close-up of the user's face, and up to 2 full-body photos (relative paths). */
+  meFace: string | null;
   mePhotos: string[];
   /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
   wallet: Wallet;
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiPhotos: false,
   accessCode: '',
   modelPerson: 'woman',
+  meFace: null,
   mePhotos: [],
   wallet: EMPTY_WALLET,
 };
