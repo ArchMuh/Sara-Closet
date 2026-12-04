@@ -2,7 +2,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { sanitizeQuery } = require('./validate.js');
-const { studioPrompt, tryOnPrompt, selfTryOnPrompt, analyzeRequest, stylistRequest, SLOT_WORDS } = require('./prompts.js');
+const { studioPrompt, tryOnPrompt, selfTryOnPrompt, editTryOnPrompt, analyzeRequest, stylistRequest, SLOT_WORDS } = require('./prompts.js');
 
 const MAX_BODY = 4 * 1024;
 /** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
@@ -204,6 +204,21 @@ function createLookupHandler({
           return send(res, e.status || 502, { error: e.message });
         }
       }
+      if (req.method === 'POST' && url.pathname === '/v1/tryon/edit') {
+        // Change pieces on an existing try-on photo: same person and pose, only the listed pieces change.
+        const body = await imageRequest(req, res);
+        if (!body) return undefined;
+        const base = imageInput(body.base);
+        if (!base) return send(res, 400, { error: 'the current photo is required' });
+        const face = body.face ? imageInput(body.face) : null;
+        const changes = (Array.isArray(body.changes) ? body.changes.slice(0, 6) : [])
+          .map((c) => ({ slot: c && SLOT_WORDS[c.slot] ? c.slot : 'accessory', label: c && c.label, from: c && typeof c.from === 'string' ? c.from : null, image: imageInput(c && c.image) }))
+          .filter((c) => c.image);
+        const removes = (Array.isArray(body.removes) ? body.removes.slice(0, 6) : []).map((r) => ({ slot: r && SLOT_WORDS[r.slot] ? r.slot : 'accessory', label: r && r.label }));
+        if (!changes.length && !removes.length) return send(res, 400, { error: 'nothing to change' });
+        const images = [base, ...(face ? [face] : []), ...changes.map((c) => c.image)];
+        return generate(res, 'tryon', { prompt: editTryOnPrompt({ changes, removes, hasFace: !!face }), images, aspectRatio: '2:3', keepIdentity: true });
+      }
       if (req.method === 'POST' && url.pathname === '/v1/tryon') {
         const body = await imageRequest(req, res);
         if (!body) return undefined;
@@ -217,11 +232,11 @@ function createLookupHandler({
         if (body.person === 'me') {
           if (!self.length) return send(res, 400, { error: 'at least one photo of yourself required' });
           const images = [...self, ...items.map((it) => it.image)];
-          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length, hasFace: body.selfFace === true }), images, aspectRatio: '2:3', keepIdentity: true });
+          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length, hasFace: body.selfFace === true, body: body.body }), images, aspectRatio: '2:3', keepIdentity: true });
         }
         const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
         // The higher-fidelity model: the lite one drops or invents details (bag hardware, handles) in full-body shots.
-        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person }), images: items.map((it) => it.image), aspectRatio: '2:3', keepIdentity: true });
+        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person, body: body.body }), images: items.map((it) => it.image), aspectRatio: '2:3', keepIdentity: true });
       }
       return send(res, 404, { error: 'not found' });
     } catch (e) {

@@ -35,6 +35,18 @@ function clean(s, max = 80) {
   return typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ,.'&()/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
+/** The user's measurements line from the app (numbers and plain words only). */
+function cleanBody(s) {
+  return typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ,.;/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 260) : '';
+}
+
+/** Body sentence for a try-on: real proportions from measurements, never idealised. */
+function bodyRule(body, who) {
+  const b = cleanBody(body);
+  if (!b) return '';
+  return `${who} has these real body measurements: ${b}. Build the body to match them realistically — the true height, leg length, weight, shoulder width, chest, waist and hips — not an idealised fashion-model figure; the clothes fit and drape over this exact body.`;
+}
+
 /** Product-shot prompt for one garment photo. */
 function studioPrompt({ label, details, material } = {}) {
   const what = clean(label) || 'garment or fashion item';
@@ -61,7 +73,7 @@ function studioPrompt({ label, details, material } = {}) {
  * "On me": dress the person in the first selfCount photos in every supplied item, keeping them recognisably
  * themselves (face, body shape, skin tone, hair). Item images follow the person's photos.
  */
-function selfTryOnPrompt({ items, selfCount, hasFace = false }) {
+function selfTryOnPrompt({ items, selfCount, hasFace = false, body = '' }) {
   const n = selfCount;
   const people = n === 1 ? 'image 1 shows' : `images 1–${n} show`;
   // A close-up of the face (sent first) is what makes the result recognisable: full-body phone photos
@@ -74,27 +86,29 @@ function selfTryOnPrompt({ items, selfCount, hasFace = false }) {
     `${face}Virtual try-on. ${people} one real person. Create a new full-length, head-to-toe photo of THIS SAME PERSON wearing ALL of the clothing and accessories from the remaining images together as one outfit (${list}).`,
     'Identity must be preserved exactly: the same face and facial features, expression style, skin tone, hair colour, hairstyle and length, beard or makeup, age and height.',
     'The body must stay exactly as in the person\'s photos: the same weight, build, belly, chest, shoulder width, waist, hips, thighs, arms and proportions. If the person is heavier, curvier, shorter or broader, show them exactly so, with the clothes draping and fitting over their real body (for example a shirt that sits over the belly). Never slim, tone, lengthen, reshape, beautify or de-age them; only their clothes change.',
+    bodyRule(body, 'This person'),
     'Remove the clothes the person is wearing in their own photos and replace them with the outfit. Every outfit item must be visible and worn naturally (clothes worn, shoes on the feet, bags carried, jewellery, belts, hats and eyewear worn), and must fit this person’s real body realistically.',
     'Reproduce each item faithfully: exact colours, fabric, pattern and print (keep fine stripes, checks and textures visible), logos, cut, length and hardware. Do not add clothing or accessories that are not in the item images.',
     layeringRules(items),
     'Plain light-grey or off-white studio background, soft natural lighting, a relaxed natural standing pose, the whole body including shoes in frame, photorealistic. No text, no watermark.',
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 }
 
 /** Virtual try-on prompt: one model wearing every supplied item. */
-function tryOnPrompt({ items, person = 'woman' } = {}) {
+function tryOnPrompt({ items, person = 'woman', body = '' } = {}) {
   const who = person === 'man' ? 'a male fashion model' : person === 'neutral' ? 'a fashion model' : 'a female fashion model';
   const list = items.map((it, i) => `image ${i + 1}: ${clean(it.label) || 'item'} — ${SLOT_WORDS[it.slot] || 'item'}`).join('; ');
   return [
     `Create a full-length, head-to-toe editorial fashion photo of ${who} wearing ALL of the items shown in the ${items.length} reference images together as one outfit (${list}).`,
+    bodyRule(body, 'The model'),
     'Every item must be clearly visible and worn or carried naturally: clothes worn, shoes on the feet, bags carried or on the shoulder, jewellery, belts, hats and eyewear worn.',
     'Reproduce each item faithfully: exact colours, fabric, pattern, print, logos, cut, length and hardware. Do not add any clothing or accessories that are not in the reference images.',
     layeringRules(items),
     'Minimal premium retail look: plain light-grey or off-white studio background, soft natural lighting, relaxed standing pose, the whole body including shoes in frame. No text, no watermark.',
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 }
 
-module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, layeringRules, SLOT_WORDS };
+module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, layeringRules, bodyRule, SLOT_WORDS };
 
 /** Builds the detection prompt and JSON schema from the app's own vocabulary (sent by the app). */
 function analyzeRequest(vocab) {
@@ -197,3 +211,47 @@ function stylistRequest(body) {
 }
 
 module.exports.stylistRequest = stylistRequest;
+
+/** Where an added item goes on the body, from its label. */
+function wornWhere(slot, label) {
+  const l = String(label || '').toLowerCase();
+  if (/belt/.test(l)) return 'worn on the waist, through the trouser loops, buckle at the front';
+  if (/\b(cap|hat|beanie|beret|bucket)\b/.test(l)) return 'worn on the head';
+  if (/sunglass|glasses|eyewear/.test(l)) return 'worn on the face';
+  if (/watch|bracelet/.test(l)) return 'worn on the wrist';
+  if (/necklace|chain|pendant/.test(l)) return 'worn around the neck';
+  if (/earring/.test(l)) return 'worn on the ears';
+  if (/ring\b/.test(l)) return 'worn on a finger';
+  if (/scarf/.test(l)) return 'worn around the neck';
+  if (/bag|tote|clutch|backpack|purse/.test(l)) return 'carried naturally, on the shoulder or in the hand';
+  if (slot === 'shoes') return 'on the feet';
+  if (slot === 'outerwear') return 'worn as the outermost layer, open so the top shows';
+  return 'worn naturally where it belongs';
+}
+
+/**
+ * Edit an existing try-on photo: swap, add or remove only the listed pieces and keep everything else
+ * (the person, pose, background, light and all other clothes) exactly as it is.
+ * Image 1 is the current photo; then the face close-up (if any); then one image per new piece.
+ */
+function editTryOnPrompt({ changes = [], removes = [], hasFace = false }) {
+  const offset = hasFace ? 3 : 2;
+  const lines = changes.map((c, i) => {
+    const img = `image ${offset + i}`;
+    const what = clean(c.label) || 'item';
+    if (c.from) return `Replace the ${clean(c.from) || SLOT_WORDS[c.slot] || 'item'} with the ${what} shown in ${img} (${SLOT_WORDS[c.slot] || 'item'}).`;
+    return `Add the ${what} shown in ${img}, ${wornWhere(c.slot, c.label)}.`;
+  });
+  for (const r of removes) lines.push(`Remove the ${clean(r.label) || SLOT_WORDS[r.slot] || 'item'} completely${r.slot === 'shoes' ? ' (the person stands barefoot)' : ''}, and show what was underneath it naturally.`);
+  return [
+    'Image 1 is a photo of a person wearing an outfit. Edit image 1; do not make a new photo.',
+    hasFace ? 'Image 2 is a close-up of the same person\'s face, for reference only: keep their face exactly as it is.' : '',
+    'Changes to make, and nothing else:',
+    lines.map((l, i) => `${i + 1}. ${l}`).join(' '),
+    'Keep everything else EXACTLY as in image 1: the same person, face, hair, skin tone, body shape and weight, the same pose and expression, the same background, lighting and framing, and every other piece of clothing and accessory unchanged.',
+    EXACT_COPY,
+    'Keep every new item at its true real-world size and proportions relative to the body; judge size from its own details (straps, hardware, buckle, brim), not from how big it looks in its photo. A new item that replaces another takes its place and fits the body naturally. No text, no watermark.',
+  ].filter(Boolean).join(' ');
+}
+
+module.exports.editTryOnPrompt = editTryOnPrompt;

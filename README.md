@@ -45,6 +45,8 @@ A photo-first AI wardrobe stylist for iOS and Android. You photograph your cloth
 | **Inspiration** | **Similar looks on Pinterest** opens a Pinterest search for the outfit's combination (e.g. "white linen shirt beige trousers loafers outfit"). Only those words leave the phone. |
 | **See it on a model** | Generates one full-length photo of a model (woman or man) wearing every piece of the outfit, including the bag, shoes and accessories. The prompt has rules for layering (top under, jacket outermost, worn open), keeping pieces separate (never merged), **true real-world sizes** (product photos are cropped, so size is judged from details) and the exact-copy rule. |
 | **See it on me** | The same, on the user. It requires one face close-up plus up to two full-body photos, so the face, body shape, weight and skin tone are kept. Consent is shown before the photos are sent. It uses the higher-fidelity image model. |
+| **Change the outfit on the photo** | Under the try-on photo, **In this photo** lists every piece. **Change** swaps one for another piece from the wardrobe (e.g. other trousers or shoes), × takes off a shoe, layer or accessory, and **Add or swap a piece** adds a belt, bag, cap, hat or jewellery (up to 4 accessories). **Update** edits the existing photo through `/v1/tryon/edit`: same person, pose and background, and only the listed pieces change. **Make a new photo instead** regenerates the whole photo. Saved looks keep the extra accessories. |
+| **Your measurements** | Offered once on first launch, and always available in Settings and on the try-on screen. Height, weight, chest, waist, hips, shoulder width and inseam (cm/kg or in/lb, including 5'10 for height) plus a body type. Each field has a **?** with how to measure it. They're turned into one line, e.g. "178 cm tall, 84 kg, waist 92 cm; athletic build; a moderately defined waist", which is sent with a try-on so the model or the user is built to those proportions and not idealised. Always used for "On me"; used for the Woman/Man model unless switched off. Stored only on the phone. |
 | **Barcode and price tags** | Scan a UPC/EAN/ITF-14 barcode or read the tag text, then the product card shows the image and price. **Add to wardrobe** is one tap. Zara/Stradivarius/Bershka/Pull&Bear/Massimo Dutti/Oysho in-store **ITF-14** codes are decoded into the article reference (e.g. `6704/441/010`) and size. **Find on {brand}** then searches the brand's own site. See [§5](#5-barcode-and-price-tag-lookup). |
 | **Plans** | A StoreKit subscription (Plus monthly/yearly) and credit packs for AI images. The Plans screen shows usage and estimated cost. **Currently unlimited for testing** (`TESTING_UNLIMITED = true`). |
 | **Design and languages** | Minimal black/white editorial UI with a SARA wordmark. Tabs: Today / Closet / Outfits / Settings. English and Arabic (RTL), dark mode, screen-reader labels and 48 pt targets. |
@@ -73,6 +75,7 @@ A photo-first AI wardrobe stylist for iOS and Android. You photograph your cloth
 │ POST /v1/analyze  find + tag pieces in a photo (Gemini text)  │
 │ POST /v1/studio   product shot (Gemini image)                 │
 │ POST /v1/tryon    outfit on a model / on the user             │
+│ POST /v1/tryon/edit change pieces on a try-on photo           │
 │ POST /v1/stylist  re-rank outfits + notes (text only)         │
 │ Rate limits per IP, input validation, keys only in env vars   │
 └──────────┬────────────────────────────────────────────────────┘
@@ -129,6 +132,7 @@ AI is **off by default**. The user turns on *AI photos* in Settings and enters t
 | Find and tag pieces | `/v1/analyze` | `gemini-3.1-flash-lite` | one photo (resized) + the app's tag vocabulary | ≈ $0.001 |
 | Studio product shot | `/v1/studio` | `gemini-3.1-flash-lite-image` | one photo, name, cut note, fabric | ≈ $0.034 |
 | Outfit on a model | `/v1/tryon` | `gemini-3.1-flash-image` | each piece's photo + a short label | ≈ $0.07 |
+| Change pieces on a try-on | `/v1/tryon/edit` | `gemini-3.1-flash-image` | the current photo (1280 px), face close-up for "On me", each new piece | ≈ $0.07 |
 | Outfit on me | `/v1/tryon` (`person: "me"`) | `gemini-3.1-flash-image` | face close-up (1024 px), ≤ 2 body photos (1536 px), the pieces | ≈ $0.07 |
 
 - **Model choice:** models are set by the env vars `GEMINI_IMAGE_MODEL`, `GEMINI_TEXT_MODEL` and `GEMINI_IDENTITY_MODEL`. Try-on uses the higher-fidelity model because, in side-by-side tests, the lite model dropped or invented small details such as bag hardware and handles. `gemini-3-pro-image` (≈ 13¢) is the stronger option if identity or detail still falls short.
@@ -194,7 +198,8 @@ src/app/                Expo Router screens
   item/[id].tsx         piece details, edit, delete, new studio photo
   look/[id].tsx         saved look
   style.tsx             outfit builder (filters, 50 looks, swap/lock, Pinterest)
-  tryon.tsx             on a model / on me
+  tryon.tsx             on a model / on me, change pieces on the photo
+  measurements.tsx      body measurements with how-to-measure help
   plans.tsx             subscription, credits, usage
 src/core/               pure TypeScript, unit-tested
   engine.ts rules.ts    outfit engine and its tunable rules
@@ -308,8 +313,8 @@ See `backend/.env.example`. Never commit `.env`. In the app, Settings → *Sara 
 
 These were run in a Linux cloud container, with no phone, emulator or simulator:
 
-- ✅ `npm test`: **126 app tests** (engine, looks, fabrics, AI stylist mapping, detection mapping, barcode/ITF-14/OCR parsing, match rules, billing, lookup client).
-- ✅ Server tests: **26** (routes, auth, rate limits, prompts, validation).
+- ✅ `npm test`: **142 app tests** (engine, looks, fabrics, outfit editing, measurements, AI stylist mapping, detection mapping, barcode/ITF-14/OCR parsing, match rules, billing, lookup client).
+- ✅ Server tests: **30** (routes, auth, rate limits, prompts, edit route, measurements, validation).
 - ✅ `npx tsc --noEmit` and `npx expo lint`: clean.
 - ✅ EAS Update publishes to the `preview` branch.
 - ✅ The live server responds (auth enforced). `/v1/lookup` returns product image and price.
@@ -319,6 +324,7 @@ These were run in a Linux cloud container, with no phone, emulator or simulator:
   - **AI stylist:** ranked silk + denim first and flagged linen + wool and a heavy wool blazer in warm weather, with concrete fixes (English and Arabic, under 2.5 s).
   - **Model choice:** the higher-fidelity model kept a bag's handles and hardware where the lite model didn't.
   - **On me:** a face close-up improved identity.
+- ⚠️ Not yet live-tested against Gemini: the photo edit (`/v1/tryon/edit`) and the measurements line in try-on prompts. Both are covered by unit tests only.
 - ⚠️ Some live tests used AI-generated test photos, not real user photos.
 - ❌ Not verified here: the app running on a physical device after the latest updates (it is tested on the owner's iPhone via OTA), StoreKit purchases, and Android Play Billing.
 

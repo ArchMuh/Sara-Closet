@@ -153,6 +153,8 @@ export async function aiTryOn(
   items: { slot: Slot; label: string; photo: PhotoRef | null | undefined }[],
   person: ModelPerson,
   me: { face: string | null; body: string[] } = { face: null, body: [] },
+  /** The user's measurements as one line (core/body describeBody), or '' to leave the body to the model. */
+  bodyText = '',
 ): Promise<string> {
   const payload: { slot: Slot; label: string; image: { mimeType: string; data: string } }[] = [];
   for (const it of items) {
@@ -170,7 +172,30 @@ export async function aiTryOn(
     for (const rel of me.body.slice(0, 2)) if (fileExists(rel)) self.push(await encode(fileUri(rel), 1536));
     if (!self.length) throw new AiError('Add a photo of yourself first', 'failed');
   }
-  const out = await post(s, '/v1/tryon', { items: payload, person, ...(self.length ? { self, selfFace: hasFace } : {}) });
+  const out = await post(s, '/v1/tryon', { items: payload, person, ...(bodyText ? { body: bodyText.slice(0, 260) } : {}), ...(self.length ? { self, selfFace: hasFace } : {}) });
+  return saveTemp(out, 'ai-tryon');
+}
+
+/**
+ * Changes pieces on an existing try-on photo (same person, pose and background): `changes` are new pieces
+ * (with `from` naming the piece they replace, if any), `removes` are pieces taken off.
+ */
+export async function aiTryOnEdit(
+  s: AiSettings,
+  baseUri: string,
+  changes: { slot: Slot; label: string; from: string | null; photo: PhotoRef | null | undefined }[],
+  removes: { slot: Slot; label: string }[],
+  face: string | null,
+): Promise<string> {
+  const payload: { slot: Slot; label: string; from: string | null; image: { mimeType: string; data: string } }[] = [];
+  for (const c of changes) {
+    const uri = photoUri(c.photo);
+    if (uri) payload.push({ slot: c.slot, label: c.label, from: c.from, image: await encode(uri, 768) });
+  }
+  if (!payload.length && !removes.length) throw new AiError('Nothing to change', 'failed');
+  const base = await encode(baseUri, 1280);
+  const faceImg = face && fileExists(face) ? await encode(fileUri(face), 1024) : undefined;
+  const out = await post(s, '/v1/tryon/edit', { base, face: faceImg, changes: payload, removes });
   return saveTemp(out, 'ai-tryon');
 }
 

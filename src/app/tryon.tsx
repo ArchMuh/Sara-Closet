@@ -6,14 +6,15 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 
-import { SLOT_ORDER } from '@/core/engine';
-import type { Slot } from '@/core/types';
+import { bodyShort, describeBody, hasBody } from '@/core/body';
+import type { Garment, Slot } from '@/core/types';
+import { MAX_ACCESSORIES, canRemove, changesSince, fromItems, hasChanges, takeOff, toItems, wear, type WornPiece } from '@/core/wear';
 import { t, tk } from '@/i18n';
-import { aiReady, aiTryOn, type ModelPerson } from '@/services/ai';
+import { aiReady, aiTryOn, aiTryOnEdit, type ModelPerson } from '@/services/ai';
 import { deleteFile, fileExists, fileUri, importLookPhoto, importMePhoto } from '@/services/photos';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { pickPhotoFromLibrary, takePhotoWithCamera } from '@/state/pick';
-import { Banner, Button, Chip, ChipRow, GarmentImage, Header, IconButton, Loading, Screen, Txt } from '@/ui/components';
+import { Banner, Button, Chip, ChipRow, GarmentImage, Hairline, Header, IconButton, Loading, Screen, Txt } from '@/ui/components';
 import { aiLabel, describeGarment } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
@@ -28,17 +29,20 @@ export default function TryOn() {
   const source: WardrobeSource = params.source === 'sample' ? 'sample' : 'mine';
   const closet = app.closetFor(source);
   const saved = params.outfit ? app.outfits.find((o) => o.id === params.outfit) : undefined;
-  const items: Partial<Record<Slot, string>> = (() => {
-    if (saved) return saved.items;
+  const initial: WornPiece[] = (() => {
+    if (saved) return fromItems(saved.items, saved.extras ?? []);
     try {
-      return JSON.parse(params.items ?? '{}');
+      return fromItems(JSON.parse(params.items ?? '{}'));
     } catch {
-      return {};
+      return [];
     }
   })();
-  const pieces = SLOT_ORDER.filter((s) => items[s])
-    .map((slot) => ({ slot, g: closet.find((x) => x.id === items[slot]) }))
-    .filter((p): p is { slot: Slot; g: NonNullable<typeof p.g> } => !!p.g);
+  // The pieces chosen now, and the pieces in the photo on screen (so an update only changes the difference).
+  const [worn, setWorn] = useState<WornPiece[]>(initial);
+  const [rendered, setRendered] = useState<{ pieces: WornPiece[]; person: ModelPerson } | null>(null);
+  const [picker, setPicker] = useState<{ slot: Slot; replacing?: string } | null>(null);
+  const byId = (id: string) => closet.find((x) => x.id === id);
+  const pieces = worn.map((p) => ({ slot: p.slot, g: byId(p.id) })).filter((p): p is { slot: Slot; g: Garment } => !!p.g);
 
   const [person, setPerson] = useState<ModelPerson>(app.settings.modelPerson);
   const [busy, setBusy] = useState(false);
@@ -47,10 +51,17 @@ export default function TryOn() {
   const [keptId, setKeptId] = useState<string | null>(null);
   const existing = saved?.modelPhoto && fileExists(saved.modelPhoto) ? fileUri(saved.modelPhoto) : null;
   const shown = result ?? existing;
+  // A kept photo shows the saved look's pieces; a new one shows what was sent.
+  const inPhoto = rendered ?? (existing ? { pieces: initial, person: app.settings.modelPerson } : null);
+  const changes = inPhoto ? changesSince(inPhoto.pieces, worn) : null;
+  const canUpdate = !!shown && !!changes && hasChanges(changes) && inPhoto!.person === person;
   const ready = aiReady(app.settings);
   const mePhotos = app.settings.mePhotos.filter((p) => fileExists(p)).slice(-2);
   const meFace = app.settings.meFace && fileExists(app.settings.meFace) ? app.settings.meFace : null;
   const needsMe = person === 'me' && !meFace;
+  // Measurements: always for "On me"; for the Woman / Man model only if the user chose so.
+  const body = app.settings.body;
+  const bodyText = person === 'me' || body.useForModel ? describeBody(body) : '';
 
   const addMePhoto = (kind: 'face' | 'body') => {
     const add = async (get: () => Promise<string | null>) => {
@@ -87,14 +98,18 @@ export default function TryOn() {
       },
     ]);
 
+  const done = (uri: string) => {
+    setResult(uri);
+    setRendered({ pieces: worn, person });
+    setKeptId(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  };
+
   const generate = async () => {
     setBusy(true);
     setError(null);
     try {
-      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos });
-      setResult(uri);
-      setKeptId(null);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      done(await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos }, bodyText));
     } catch (e) {
       setError((e as Error).message || 'error');
     } finally {
@@ -102,17 +117,52 @@ export default function TryOn() {
     }
   };
 
+  /** Changes only what differs from the photo on screen: same person, pose and background. */
+  const update = async () => {
+    if (!shown || !changes) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const label = (id: string) => {
+        const g = byId(id);
+        return g ? aiLabel(g) : 'item';
+      };
+      const list = [
+        ...changes.replace.map((r) => ({ slot: r.slot, label: label(r.to), from: label(r.from), photo: byId(r.to)?.photo })),
+        ...changes.add.map((a) => ({ slot: a.slot, label: label(a.id), from: null, photo: byId(a.id)?.photo })),
+      ];
+      const removes = changes.remove.map((r) => ({ slot: r.slot, label: label(r.id) }));
+      done(await aiTryOnEdit(app.settings, shown, list, removes, person === 'me' ? meFace : null));
+    } catch (e) {
+      setError((e as Error).message || 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const choose = (g: Garment) => {
+    if (!picker || !g.category) return;
+    const slot = g.category;
+    const next = wear(worn, slot, g.id, picker.replacing);
+    if (next === worn) Alert.alert(t('tryon.maxAccessories', { n: MAX_ACCESSORIES }));
+    setWorn(next);
+    setPicker(null);
+  };
+
   const keep = async () => {
     if (!result) return;
     const now = new Date().toISOString();
-    const outfit = saved ?? app.outfits.find((o) => o.source === source && JSON.stringify(o.items) === JSON.stringify(items));
+    // The look saved is the one in the photo.
+    const { items: photoItems, extras } = toItems(rendered?.pieces ?? worn);
+    const same = (o: { items: Partial<Record<Slot, string>> }) => JSON.stringify(o.items) === JSON.stringify(photoItems);
+    const outfit = saved && same(saved) ? saved : app.outfits.find((o) => o.source === source && same(o));
     const id = outfit?.id ?? uuid.v4();
     const rel = importLookPhoto(id, result);
     if (outfit) {
       deleteFile(outfit.modelPhoto);
-      await app.saveOutfit({ ...outfit, modelPhoto: rel });
+      await app.saveOutfit({ ...outfit, modelPhoto: rel, extras });
     } else {
-      await app.saveOutfit({ id, source, items, occasion: null, weather: null, createdAt: now, wornDates: [], modelPhoto: rel });
+      await app.saveOutfit({ id, source, items: photoItems, extras, occasion: null, weather: null, createdAt: now, wornDates: [], modelPhoto: rel });
     }
     if (person !== app.settings.modelPerson) await app.updateSetting('modelPerson', person);
     setKeptId(id);
@@ -139,9 +189,29 @@ export default function TryOn() {
         </View>
 
         <View style={{ paddingHorizontal: space.md, gap: space.md }}>
-          <Txt variant="small" muted>
-            {pieces.map((p) => `${tk('cat', p.slot)}: ${describeGarment(p.g)}`).join(' · ')}
-          </Txt>
+          <View style={{ gap: space.xs }}>
+            <Txt variant="label" muted>
+              {t('tryon.outfit')}
+            </Txt>
+            {pieces.map((p) => (
+              <View key={p.g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <GarmentImage photo={p.g.photo} inset={0.06} style={{ width: 44, aspectRatio: 3 / 4 }} />
+                <Txt variant="small" style={{ flex: 1 }} numberOfLines={2}>
+                  {tk('cat', p.slot)}: {describeGarment(p.g)}
+                </Txt>
+                <Button label={t('tryon.change')} variant="text" onPress={() => setPicker({ slot: p.slot, replacing: p.g.id })} />
+                {canRemove({ slot: p.slot, id: p.g.id }) ? <IconButton name="close" label={t('tryon.remove')} onPress={() => setWorn(takeOff(worn, p.g.id))} /> : null}
+              </View>
+            ))}
+            <Button label={t('tryon.addPiece')} icon="plus" variant="outline" onPress={() => setPicker(picker ? null : { slot: 'accessory' })} />
+            {picker ? <Picker closet={closet} slot={picker.slot} worn={worn} onSlot={(slot) => setPicker({ ...picker, slot, replacing: picker.replacing && slot === picker.slot ? picker.replacing : undefined })} onPick={choose} /> : null}
+            {canUpdate ? (
+              <Txt variant="small" muted>
+                {t('tryon.changedNote')}
+              </Txt>
+            ) : null}
+          </View>
+          <Hairline />
           {!ready ? (
             <>
               <Banner text={t('tryon.setup')} />
@@ -187,8 +257,22 @@ export default function TryOn() {
                   </View>
                 </View>
               ) : null}
+              <Pressable onPress={() => router.push('/measurements')} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <Txt variant="small" muted={!!bodyText} style={{ flex: 1 }} numberOfLines={2}>
+                  {hasBody(body) ? t('body.summary', { s: bodyShort(body) }) : t('body.add')}
+                </Txt>
+                <Txt variant="labelStrong">{t('tryon.change')}</Txt>
+              </Pressable>
               {error ? <Banner tone="error" text={t('tryon.failed', { reason: error })} /> : null}
-              <Button label={shown ? t('tryon.again') : t('tryon.make')} variant={result && !keptId ? 'outline' : 'primary'} icon="sparkle" onPress={generate} busy={busy} disabled={!pieces.length || needsMe} />
+              {canUpdate ? <Button label={t('tryon.update')} variant="primary" icon="sparkle" onPress={update} busy={busy} disabled={needsMe} /> : null}
+              <Button
+                label={canUpdate ? t('tryon.newPhoto') : shown ? t('tryon.again') : t('tryon.make')}
+                variant={canUpdate || (result && !keptId) ? 'outline' : 'primary'}
+                icon="sparkle"
+                onPress={generate}
+                busy={busy && !canUpdate}
+                disabled={!pieces.length || needsMe || busy}
+              />
               {result ? (
                 <View style={{ flexDirection: 'row', gap: space.sm }}>
                   <Button label={keptId ? t('style.saved') : t('tryon.keep')} variant={keptId ? 'outline' : 'primary'} icon={keptId ? 'bookmarkFilled' : 'bookmark'} onPress={keep} disabled={!!keptId} style={{ flex: 1 }} />
@@ -200,5 +284,39 @@ export default function TryOn() {
         </View>
       </ScrollView>
     </Screen>
+  );
+}
+
+/** Pieces from the wardrobe for one category; tap to wear. */
+function Picker({ closet, slot, worn, onSlot, onPick }: { closet: Garment[]; slot: Slot; worn: WornPiece[]; onSlot: (s: Slot) => void; onPick: (g: Garment) => void }) {
+  const slots: Slot[] = ['top', 'bottom', 'dress', 'outerwear', 'shoes', 'accessory'];
+  const list = closet.filter((g) => g.category === slot && g.photo && !worn.some((p) => p.id === g.id));
+  return (
+    <View style={{ gap: space.sm, paddingVertical: space.sm }}>
+      <Txt variant="small" muted>
+        {t('tryon.pick')}
+      </Txt>
+      <ChipRow>
+        {slots.map((s) => (
+          <Chip key={s} label={tk('cat', s)} selected={s === slot} onPress={() => onSlot(s)} />
+        ))}
+      </ChipRow>
+      {list.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          {list.map((g) => (
+            <Pressable key={g.id} onPress={() => onPick(g)} accessibilityRole="button" accessibilityLabel={describeGarment(g)} style={{ width: 84, gap: 4 }}>
+              <GarmentImage photo={g.photo} inset={0.06} style={{ width: 84, aspectRatio: 3 / 4 }} />
+              <Txt variant="small" numberOfLines={2}>
+                {describeGarment(g)}
+              </Txt>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <Txt variant="small" muted>
+          {t('tryon.noneInCategory')}
+        </Txt>
+      )}
+    </View>
   );
 }

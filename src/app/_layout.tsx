@@ -40,6 +40,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="add/review" options={{ gestureEnabled: false }} />
           <Stack.Screen name="tryon" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plans" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="measurements" options={{ presentation: 'modal' }} />
         </Stack>
       ) : null}
       <SplashOverlay ready={fontsReady && app.ready} />

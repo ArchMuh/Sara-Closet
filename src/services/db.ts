@@ -2,6 +2,7 @@
  * Local SQLite storage (expo-sqlite). Rows store JSON documents; closets are small, so filtering
  * happens in memory. Nothing here talks to the network.
  */
+import { EMPTY_BODY, type BodyProfile } from '@/core/body';
 import { EMPTY_WALLET, type Wallet } from '../core/billing';
 import * as SQLite from 'expo-sqlite';
 
@@ -17,6 +18,8 @@ export interface SavedOutfit {
   wornDates: string[];
   /** "See it on a model" photo (relative path), if one was made and kept. */
   modelPhoto?: string | null;
+  /** More accessories worn in the model photo beyond `items.accessory` (a belt, a cap…). */
+  extras?: string[];
 }
 
 export interface Settings {
@@ -34,6 +37,10 @@ export interface Settings {
   /** "On me" try-on: a close-up of the user's face, and up to 2 full-body photos (relative paths). */
   meFace: string | null;
   mePhotos: string[];
+  /** The user's measurements (core/body), used to build a realistic try-on body. */
+  body: BodyProfile;
+  /** The measurements screen was offered once (first launch). */
+  bodyAsked: boolean;
   /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
   wallet: Wallet;
 }
@@ -48,6 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   modelPerson: 'woman',
   meFace: null,
   mePhotos: [],
+  body: EMPTY_BODY,
+  bodyAsked: false,
   wallet: EMPTY_WALLET,
 };
 
@@ -131,6 +140,7 @@ export async function loadSettings(): Promise<Settings> {
       /* ignore malformed */
     }
   }
+  s.body = { ...EMPTY_BODY, ...(s.body && typeof s.body === 'object' ? s.body : {}) };
   return s;
 }
 

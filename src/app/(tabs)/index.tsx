@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 
 import { getLang, t } from '@/i18n';
@@ -16,6 +17,13 @@ export default function Today() {
   const { busy, choose } = useChoosePhoto();
   const recent = app.garments.slice(0, 12);
   const needs = app.garments.filter((g) => !g.category).length;
+  // First launch: offer the measurements screen once (skippable; also in Settings and on the try-on screen).
+  const askBody = app.ready && !app.settings.bodyAsked;
+  useEffect(() => {
+    if (!askBody) return;
+    const id = setTimeout(() => router.push('/measurements'), 600);
+    return () => clearTimeout(id);
+  }, [askBody]);
   const date = new Date().toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (

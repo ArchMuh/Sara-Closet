@@ -4,6 +4,7 @@ import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
+import { bodyShort, hasBody } from '@/core/body';
 import { t } from '@/i18n';
 import { exportAllData } from '@/services/dataio';
 import { normalizeBaseUrl, testLookupServer } from '@/services/lookup';
@@ -132,6 +133,7 @@ export default function Settings() {
             {t('settings.aiNote')}
           </Txt>
           <Button label={t('plans.open')} icon="sparkle" onPress={() => router.push('/plans')} />
+          <Button label={hasBody(s.body) ? `${t('body.open')} · ${bodyShort(s.body)}` : t('body.open')} onPress={() => router.push('/measurements')} />
           {s.lookupEnabled || s.aiPhotos ? (
             <>
               {s.aiPhotos ? <Field label={t('settings.accessCode')} value={code} onChangeText={setCodeDraft} autoCapitalize="none" /> : null}
