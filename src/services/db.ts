@@ -2,6 +2,7 @@
  * Local SQLite storage (expo-sqlite). Rows store JSON documents; closets are small, so filtering
  * happens in memory. Nothing here talks to the network.
  */
+import { EMPTY_WALLET, type Wallet } from '../core/billing';
 import * as SQLite from 'expo-sqlite';
 
 import type { Garment, Occasion, Slot, WeatherBand } from '../core/types';
@@ -30,6 +31,8 @@ export interface Settings {
   accessCode: string;
   /** Who wears the looks in "See it on a model". */
   modelPerson: 'woman' | 'man' | 'neutral';
+  /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
+  wallet: Wallet;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiPhotos: false,
   accessCode: '',
   modelPerson: 'woman',
+  wallet: EMPTY_WALLET,
 };
 
 const SCHEMA_VERSION = 1;

@@ -12,6 +12,7 @@ import { Image as RNImage } from 'react-native';
 import { DETECT_VOCAB, sanitizeDetected, type DetectedItem } from '../core/detect';
 import type { PhotoRef, Slot } from '../core/types';
 import { SAMPLE_ASSETS } from '../sample/assets';
+import { canMakeAiImage, chargeAiImage } from '../state/billing';
 import { normalizeBaseUrl } from './lookup';
 import { fileExists, fileUri } from './photos';
 import { base64ToBytes } from './pixels';
@@ -27,7 +28,7 @@ export type ModelPerson = 'woman' | 'man' | 'neutral';
 export class AiError extends Error {
   constructor(
     message: string,
-    readonly kind: 'off' | 'noServer' | 'offline' | 'locked' | 'billing' | 'failed',
+    readonly kind: 'off' | 'noServer' | 'offline' | 'locked' | 'billing' | 'credits' | 'failed',
   ) {
     super(message);
   }
@@ -95,11 +96,14 @@ async function postJson(s: AiSettings, path: string, body: unknown): Promise<Rec
   }
 }
 
+/** Image routes cost one AI credit each, charged only when an image actually comes back. */
 async function post(s: AiSettings, path: string, body: unknown): Promise<{ mimeType: string; data: string }> {
+  if (!canMakeAiImage()) throw new AiError('You have no AI images left. See Plans in Settings.', 'credits');
   const img = (await postJson(s, path, body)).image as { mimeType?: unknown; data?: unknown } | undefined;
   if (!img || typeof img.data !== 'string' || !/^image\/(png|jpeg|webp)$/.test(String(img.mimeType))) {
     throw new AiError('The server returned no image', 'failed');
   }
+  chargeAiImage();
   return { mimeType: String(img.mimeType), data: img.data };
 }
 

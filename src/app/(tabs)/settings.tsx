@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
@@ -130,6 +131,7 @@ export default function Settings() {
           <Txt variant="small" muted>
             {t('settings.aiNote')}
           </Txt>
+          <Button label={t('plans.open')} icon="sparkle" onPress={() => router.push('/plans')} />
           {s.lookupEnabled || s.aiPhotos ? (
             <>
               {s.aiPhotos ? <Field label={t('settings.accessCode')} value={code} onChangeText={setCodeDraft} autoCapitalize="none" /> : null}

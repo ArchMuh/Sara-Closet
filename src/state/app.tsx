@@ -9,6 +9,7 @@ import { deleteAllData } from '../services/dataio';
 import * as db from '../services/db';
 import { deleteFile, deleteItemFiles, ensureDirs, removeOrphans } from '../services/photos';
 import { palettes, type Palette } from '../ui/theme';
+import { keepWalletAfterWipe, initWallet } from './billing';
 import { activeDraftId } from './draft';
 
 export type WardrobeSource = 'mine' | 'sample';
@@ -69,6 +70,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setGarments(g);
         setOutfits(o);
         setSettings(s);
+        initWallet(s.wallet);
         const l = resolveLang(s.language);
         setLang(l);
         if (applyDirection(l)) setRestartNeeded(true);
@@ -141,6 +143,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const deleteEverything = useCallback(async () => {
     await deleteAllData();
+    await keepWalletAfterWipe(); // purchases and credits are not wardrobe data
     setGarments([]);
     setOutfits([]);
     setSettings(db.DEFAULT_SETTINGS);
