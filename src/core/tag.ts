@@ -63,6 +63,22 @@ export function parseGtin(raw: string, symbology?: ScannedSymbology): GtinResult
   return { ok: true, info: { gtin14, lookupCode: digits, storeSpecific } };
 }
 
+/** Inditex brands (Zara, Stradivarius, Bershka, …) share one tag format; the barcode alone can't tell which. */
+export const INDITEX_BRANDS = ['Zara', 'Stradivarius', 'Bershka', 'Pull&Bear', 'Massimo Dutti', 'Oysho'];
+const INDITEX_SIZES: Record<string, string> = { '01': 'XS', '02': 'S', '03': 'M', '04': 'L', '05': 'XL', '06': 'XXL' };
+
+/**
+ * Inditex price tags carry a 14-digit ITF-14 code: 0 · model(4) · quality(3) · colour(3) · size(2) · check.
+ * e.g. 06704441010027 → Art. 6704/441/010, size 02 (S). These are the shop's own codes, not in any public
+ * product database, so the reference is used for a web search instead of a barcode lookup.
+ */
+export function parseInditexCode(raw: string): { reference: string; sizeCode: string; size: string | null } | null {
+  const d = raw.replace(/\s/g, '');
+  if (!/^0\d{13}$/.test(d) || !gtinCheckDigitValid(d)) return null;
+  const sizeCode = d.slice(11, 13);
+  return { reference: `${d.slice(1, 5)}/${d.slice(5, 8)}/${d.slice(8, 11)}`, sizeCode, size: INDITEX_SIZES[sizeCode] ?? null };
+}
+
 export function sameGtin(a: string, b: string): boolean {
   const pa = parseGtin(a);
   const pb = parseGtin(b);
@@ -86,6 +102,10 @@ const COLOR_WORDS = [
   'light blue', 'denim', 'indigo', 'teal', 'green', 'olive', 'khaki', 'sage', 'yellow', 'mustard', 'orange', 'rust',
   'red', 'burgundy', 'wine', 'pink', 'blush', 'rose', 'purple', 'lilac', 'lavender', 'gold', 'silver', 'multi', 'ecru',
 ];
+const BRAND_SITES: Record<string, string> = {
+  zara: 'Zara', stradivarius: 'Stradivarius', bershka: 'Bershka', pullandbear: 'Pull&Bear', massimodutti: 'Massimo Dutti',
+  oysho: 'Oysho', hm: 'H&M', mango: 'Mango', uniqlo: 'Uniqlo', cosstores: 'COS', cos: 'COS', lefties: 'Lefties',
+};
 const STOP_WORDS = new Set([
   'SIZE', 'COLOR', 'COLOUR', 'STYLE', 'PRICE', 'SKU', 'ART', 'REF', 'MADE', 'IN', 'CHINA', 'TURKEY', 'BANGLADESH',
   'INDIA', 'VIETNAM', 'EGYPT', 'COTTON', 'POLYESTER', 'VISCOSE', 'WOOL', 'RRP', 'SALE', 'NEW', 'EUR', 'USD', 'GBP',
@@ -153,12 +173,18 @@ export function parseTagText(text: string): ParsedTag {
   }
 
   // Price (shown only, never imported)
-  const priceM = joined.match(/(?:[$€£]|USD|EUR|GBP|AED|SAR|EGP|QAR|KWD) ?\d{1,6}(?:[.,]\d{2})?|\d{1,6}(?:[.,]\d{2})? ?(?:[$€£]|USD|EUR|GBP|AED|SAR|EGP|QAR|KWD)/);
-  const price = priceM ? priceM[0] : null;
+  const CUR = '(?:[$€£]|USD|EUR|GBP|AED|DHS?|SAR|SR|EGP|LE|QAR|KWD|BHD|OMR)';
+  // Currency words must stand alone (so the "LE" in "TAILLE" isn't read as Egyptian pounds).
+  const before = joined.match(new RegExp(`(?:^|[^A-Z])(${CUR} ?\\d{1,6}(?:[.,]\\d{2})?)`));
+  const after = joined.match(new RegExp(`(\\d{1,6}(?:[.,]\\d{2})? ?${CUR})(?![A-Z])`));
+  const price = (before ?? after)?.[1].trim() ?? null;
 
-  // Brand guess: first mostly-alphabetic line of 2–24 chars that isn't a keyword.
+  // Brand guess: a known brand's website printed on the tag (e.g. www.stradivarius.com), else the first
+  // mostly-alphabetic line of 2–24 chars that isn't a keyword.
   let brandGuess: string | null = null;
-  for (const line of upper) {
+  const site = text.toLowerCase().match(/(?:www\.)?(zara|stradivarius|bershka|pullandbear|massimodutti|oysho|hm|mango|uniqlo|cosstores|cos|lefties)\.com/);
+  if (site) brandGuess = BRAND_SITES[site[1]] ?? null;
+  for (const line of brandGuess ? [] : upper) {
     const clean = line.replace(/[^A-Z&' \-]/g, '').trim();
     if (clean.length < 2 || clean.length > 24) continue;
     if (clean.length < line.replace(/\s/g, '').length * 0.8) continue;

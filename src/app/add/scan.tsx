@@ -10,7 +10,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import { SaraVision } from '../../../modules/sara-vision';
 import type { ClassifiedCandidate, ProductCandidate } from '@/core/match';
 import type { Garment } from '@/core/types';
-import { parseGtin, parseTagText } from '@/core/tag';
+import { INDITEX_BRANDS, parseGtin, parseInditexCode, parseTagText } from '@/core/tag';
 import { COLORS } from '@/core/taxonomy';
 import { t, tk } from '@/i18n';
 import { lookupProduct, type LookupState } from '@/services/lookup';
@@ -18,7 +18,7 @@ import { recognitionCapabilities } from '@/services/recognition';
 import { setPendingDetails, startProductDraft } from '@/state/addflow';
 import { useApp } from '@/state/app';
 import { updateDraftGarment, useDraft } from '@/state/draft';
-import { Banner, Button, Field, Hairline, Header, Loading, Numbered, Screen, Toggle, Txt } from '@/ui/components';
+import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Loading, Numbered, Screen, Toggle, Txt } from '@/ui/components';
 import { space } from '@/ui/theme';
 
 type Mode = 'barcode' | 'tag' | 'type';
@@ -71,12 +71,22 @@ export default function Scan() {
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const gtin = form.barcode ? parseGtin(form.barcode, form.symbology) : null;
   const gtinError = gtin && !gtin.ok ? t(`scan.bad.${gtin.reason}`) : null;
-  const storeSpecific = gtin && gtin.ok && gtin.info.storeSpecific;
+  // Zara / Stradivarius / Bershka… tags: the shop's own code, decoded into the article reference and size.
+  const inditex = form.barcode ? parseInditexCode(form.barcode) : null;
+  const storeSpecific = (gtin && gtin.ok && gtin.info.storeSpecific) || !!inditex;
 
   const onScanned = (r: BarcodeScanningResult) => {
     if (!r.data || r.data === lastScan.current) return;
     lastScan.current = r.data;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    const ind = parseInditexCode(r.data);
+    if (ind) {
+      setForm((f) => ({ ...f, barcode: r.data, symbology: r.type, styleCode: ind.reference, size: f.size || ind.size || '' }));
+      setOcrError(null);
+      setState(null);
+      setMode('type');
+      return;
+    }
     const parsed = parseGtin(r.data, r.type);
     if (!parsed.ok && parsed.reason === 'unsupportedSymbology') {
       set({ styleCode: form.styleCode || r.data.slice(0, 40) });
@@ -111,17 +121,22 @@ export default function Scan() {
         size: p.size ?? form.size,
         price: p.price ?? form.price,
       };
+      const tagInditex = next.barcode ? parseInditexCode(next.barcode) : null;
+      if (tagInditex) {
+        next.styleCode = next.styleCode || tagInditex.reference;
+        next.size = next.size || tagInditex.size || '';
+      }
       const tagGtin = next.barcode ? parseGtin(next.barcode, next.symbology) : null;
-      if (tagGtin?.ok && !tagGtin.info.storeSpecific) lookup(next);
+      if (tagGtin?.ok && !tagGtin.info.storeSpecific && !tagInditex) lookup(next);
       setForm((f) => ({
         ...f,
         barcode: p.barcode ?? f.barcode,
         symbology: p.barcode ? undefined : f.symbology,
         brand: f.brand || p.brandGuess || '',
         brandFromOcr: !f.brand && !!p.brandGuess,
-        styleCode: p.styleCode ?? f.styleCode,
+        styleCode: next.styleCode,
         color: p.color ?? f.color,
-        size: p.size ?? f.size,
+        size: next.size,
         price: p.price ?? f.price,
       }));
       setMode('type');
@@ -140,7 +155,7 @@ export default function Scan() {
   };
 
   const lookup = async (f: Form = form) => {
-    const code = f.barcode ? parseGtin(f.barcode, f.symbology) : null;
+    const code = f.barcode && !parseInditexCode(f.barcode) ? parseGtin(f.barcode, f.symbology) : null;
     setSearching(true);
     setPicked(null);
     setState(null);
@@ -236,7 +251,8 @@ export default function Scan() {
   };
 
   const searchOnline = () => {
-    const q = [form.brand, form.styleCode, form.barcode].map((x) => x.trim()).filter(Boolean).join(' ');
+    // Shop codes search best as brand + reference (e.g. "Stradivarius 6704/441/010").
+    const q = (inditex ? [form.brand, form.styleCode || inditex.reference] : [form.brand, form.styleCode, form.barcode]).map((x) => x.trim()).filter(Boolean).join(' ');
     if (q) WebBrowser.openBrowserAsync(`https://www.google.com/search?q=${encodeURIComponent(q)}`).catch(() => undefined);
   };
   const hasDetails = !!(form.brand.trim() || form.styleCode.trim() || form.barcode.trim() || form.size.trim() || form.price.trim());
@@ -280,7 +296,7 @@ export default function Scan() {
                   <CameraView
                     ref={cam}
                     style={StyleSheet.absoluteFill}
-                    barcodeScannerSettings={mode === 'barcode' ? { barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128'] } : undefined}
+                    barcodeScannerSettings={mode === 'barcode' ? { barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'itf14', 'code128'] } : undefined}
                     onBarcodeScanned={mode === 'barcode' ? onScanned : undefined}
                   />
                   <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -295,6 +311,21 @@ export default function Scan() {
             )
           ) : null}
           {ocrError ? <Banner tone="warn" text={ocrError} /> : null}
+          {inditex ? (
+            <View style={{ gap: space.sm }}>
+              <Banner text={t('scan.inditex', { ref: form.styleCode || inditex.reference, size: inditex.size ?? inditex.sizeCode })} />
+              <Txt variant="small" muted>
+                {t('scan.whichBrand')}
+              </Txt>
+              <ChipRow>
+                {INDITEX_BRANDS.map((b) => (
+                  <Chip key={b} label={b} selected={form.brand === b} onPress={() => set({ brand: b, brandFromOcr: false })} />
+                ))}
+              </ChipRow>
+              <Button label={t('scan.searchOnline')} icon="search" variant="primary" onPress={searchOnline} />
+              {solo ? <Button label={t('scan.addWithPhoto')} icon="camera" onPress={() => addWithPhoto(null)} /> : <Button label={t('scan.useTyped')} onPress={useTyped} />}
+            </View>
+          ) : null}
 
           <Hairline />
           <Field label={t('scan.barcode')} value={form.barcode} onChangeText={(v) => set({ barcode: v.replace(/[^\d\s]/g, ''), symbology: undefined })} keyboardType="number-pad" note={gtinError ?? (storeSpecific ? t('scan.storeSpecific') : undefined)} />
@@ -311,7 +342,7 @@ export default function Scan() {
           ) : null}
 
           <View style={{ gap: space.sm }}>
-            <Button label={t('scan.lookup')} variant="primary" onPress={() => lookup()} busy={searching} disabled={!!gtinError || !(form.barcode || form.styleCode)} />
+            {!inditex ? <Button label={t('scan.lookup')} variant="primary" onPress={() => lookup()} busy={searching} disabled={!!gtinError || !(form.barcode || form.styleCode)} /> : null}
             {solo ? (
               <>
                 <Button label={t('scan.addWithPhoto')} icon="camera" onPress={() => addWithPhoto(null)} disabled={!hasDetails} />

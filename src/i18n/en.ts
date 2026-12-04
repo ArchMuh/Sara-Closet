@@ -313,6 +313,8 @@ export const en = {
   'scan.title': 'Barcode or tag',
   'add.fromTag': 'Scan a barcode or price tag',
   'scan.soloTitle': 'Add from a tag',
+  'scan.inditex': 'Inditex tag (Zara, Stradivarius, Bershka…): Art. {ref}, size {size}. Shops don’t list these codes in barcode databases, so search for the reference online, or add it with a photo — the reference, size and price are kept.',
+  'scan.whichBrand': 'Which shop is it from?',
   'scan.addToWardrobe': 'Add to wardrobe',
   'scan.addWithPhoto': 'Add with a photo',
   'scan.searchOnline': 'Search online',

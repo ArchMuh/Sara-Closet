@@ -239,6 +239,8 @@ export const ar: Partial<Record<StringKey, string>> = {
   'scan.title': 'باركود أو بطاقة',
   'add.fromTag': 'امسح الباركود أو بطاقة السعر',
   'scan.soloTitle': 'أضف من البطاقة',
+  'scan.inditex': 'بطاقة Inditex (زارا، ستراديفاريوس، بيرشكا…): الموديل {ref}، المقاس {size}. لا تُدرج المتاجر هذه الرموز في قواعد بيانات الباركود، فابحث عن الموديل على الإنترنت أو أضف القطعة بصورة — يُحفظ الموديل والمقاس والسعر.',
+  'scan.whichBrand': 'من أي متجر؟',
   'scan.addToWardrobe': 'أضف إلى الخزانة',
   'scan.addWithPhoto': 'أضف بصورة',
   'scan.searchOnline': 'ابحث على الإنترنت',
