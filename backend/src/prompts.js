@@ -27,6 +27,24 @@ function studioPrompt({ label } = {}) {
   ].join(' ');
 }
 
+/**
+ * "On me": dress the person in the first selfCount photos in every supplied item, keeping them recognisably
+ * themselves (face, body shape, skin tone, hair). Item images follow the person's photos.
+ */
+function selfTryOnPrompt({ items, selfCount }) {
+  const n = selfCount;
+  const people = n === 1 ? 'image 1 shows' : `images 1–${n} show`;
+  const list = items.map((it, i) => `image ${n + i + 1}: ${clean(it.label) || 'item'} — ${SLOT_WORDS[it.slot] || 'item'}`).join('; ');
+  return [
+    `Virtual try-on. ${people} one real person. Create a new full-length, head-to-toe photo of THIS SAME PERSON wearing ALL of the clothing and accessories from the remaining images together as one outfit (${list}).`,
+    'Identity must be preserved exactly: the same face and facial features, expression style, skin tone, hair colour, hairstyle and length, beard or makeup, age and height.',
+    'The body must stay exactly as in the person\'s photos: the same weight, build, belly, chest, shoulder width, waist, hips, thighs, arms and proportions. If the person is heavier, curvier, shorter or broader, show them exactly so, with the clothes draping and fitting over their real body (for example a shirt that sits over the belly). Never slim, tone, lengthen, reshape, beautify or de-age them; only their clothes change.',
+    'Remove the clothes the person is wearing in their own photos and replace them with the outfit. Every outfit item must be visible and worn naturally (clothes worn, shoes on the feet, bags carried, jewellery, belts, hats and eyewear worn), and must fit this person’s real body realistically.',
+    'Reproduce each item faithfully: exact colours, fabric, pattern and print (keep fine stripes, checks and textures visible), logos, cut, length and hardware. Do not add clothing or accessories that are not in the item images, except plain underlayers only if needed for modesty.',
+    'Plain light-grey or off-white studio background, soft natural lighting, a relaxed natural standing pose, the whole body including shoes in frame, photorealistic. No text, no watermark.',
+  ].join(' ');
+}
+
 /** Virtual try-on prompt: one model wearing every supplied item. */
 function tryOnPrompt({ items, person = 'woman' } = {}) {
   const who = person === 'man' ? 'a male fashion model' : person === 'neutral' ? 'a fashion model' : 'a female fashion model';
@@ -39,7 +57,7 @@ function tryOnPrompt({ items, person = 'woman' } = {}) {
   ].join(' ');
 }
 
-module.exports = { studioPrompt, tryOnPrompt, SLOT_WORDS };
+module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, SLOT_WORDS };
 
 /** Builds the detection prompt and JSON schema from the app's own vocabulary (sent by the app). */
 function analyzeRequest(vocab) {

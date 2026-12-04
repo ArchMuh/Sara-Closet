@@ -4,14 +4,15 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 
 import { SLOT_ORDER } from '@/core/engine';
 import type { Slot } from '@/core/types';
 import { t, tk } from '@/i18n';
 import { aiReady, aiTryOn, type ModelPerson } from '@/services/ai';
-import { deleteFile, fileExists, fileUri, importLookPhoto } from '@/services/photos';
+import { deleteFile, fileExists, fileUri, importLookPhoto, importMePhoto } from '@/services/photos';
 import { useApp, type WardrobeSource } from '@/state/app';
+import { pickPhotoFromLibrary, takePhotoWithCamera } from '@/state/pick';
 import { Banner, Button, Chip, ChipRow, GarmentImage, Header, IconButton, Loading, Screen, Txt } from '@/ui/components';
 import { describeGarment } from '@/ui/outfit';
 import { space } from '@/ui/theme';
@@ -47,12 +48,45 @@ export default function TryOn() {
   const existing = saved?.modelPhoto && fileExists(saved.modelPhoto) ? fileUri(saved.modelPhoto) : null;
   const shown = result ?? existing;
   const ready = aiReady(app.settings);
+  const mePhotos = app.settings.mePhotos.filter((p) => fileExists(p));
+  const needsMe = person === 'me' && !mePhotos.length;
+
+  const addMePhoto = () => {
+    const add = async (get: () => Promise<string | null>) => {
+      try {
+        const uri = await get();
+        if (!uri) return;
+        const rel = await importMePhoto(uri);
+        await app.updateSetting('mePhotos', [...mePhotos, rel].slice(-3));
+      } catch {
+        Alert.alert(t('photo.importFailed'));
+      }
+    };
+    Alert.alert(t('tryon.me.addTitle'), t('tryon.me.consent'), [
+      { text: t('today.takePhoto'), onPress: () => add(takePhotoWithCamera) },
+      { text: t('today.choosePhoto'), onPress: () => add(pickPhotoFromLibrary) },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  const removeMePhoto = (rel: string) =>
+    Alert.alert(t('tryon.me.removeTitle'), undefined, [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.delete'),
+        style: 'destructive',
+        onPress: async () => {
+          deleteFile(rel);
+          await app.updateSetting('mePhotos', mePhotos.filter((p) => p !== rel));
+        },
+      },
+    ]);
 
   const generate = async () => {
     setBusy(true);
     setError(null);
     try {
-      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: describeGarment(p.g), photo: p.g.photo })), person);
+      const uri = await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: describeGarment(p.g), photo: p.g.photo })), person, mePhotos);
       setResult(uri);
       setKeptId(null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
@@ -111,12 +145,31 @@ export default function TryOn() {
           ) : (
             <>
               <ChipRow>
-                {(['woman', 'man'] as ModelPerson[]).map((p) => (
+                {(['me', 'woman', 'man'] as ModelPerson[]).map((p) => (
                   <Chip key={p} label={t(`tryon.person.${p}` as 'tryon.person.woman')} selected={person === p} onPress={() => setPerson(p)} />
                 ))}
               </ChipRow>
+              {person === 'me' ? (
+                <View style={{ gap: space.sm }}>
+                  <Txt variant="small" muted>
+                    {t('tryon.me.hint')}
+                  </Txt>
+                  <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    {mePhotos.map((rel) => (
+                      <Pressable key={rel} onPress={() => removeMePhoto(rel)} accessibilityRole="button" accessibilityLabel={t('tryon.me.removeTitle')} style={{ width: 72, aspectRatio: 3 / 4, backgroundColor: c.photoBg }}>
+                        <Image source={{ uri: fileUri(rel) }} style={{ flex: 1 }} contentFit="cover" />
+                      </Pressable>
+                    ))}
+                    {mePhotos.length < 3 ? (
+                      <Pressable onPress={addMePhoto} accessibilityRole="button" accessibilityLabel={t('tryon.me.add')} style={{ width: 72, aspectRatio: 3 / 4, borderWidth: 1, borderColor: c.hairline, alignItems: 'center', justifyContent: 'center' }}>
+                        <Txt variant="labelStrong">+</Txt>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
               {error ? <Banner tone="error" text={t('tryon.failed', { reason: error })} /> : null}
-              <Button label={shown ? t('tryon.again') : t('tryon.make')} variant={result && !keptId ? 'outline' : 'primary'} icon="sparkle" onPress={generate} busy={busy} disabled={!pieces.length} />
+              <Button label={shown ? t('tryon.again') : t('tryon.make')} variant={result && !keptId ? 'outline' : 'primary'} icon="sparkle" onPress={generate} busy={busy} disabled={!pieces.length || needsMe} />
               {result ? (
                 <View style={{ flexDirection: 'row', gap: space.sm }}>
                   <Button label={keptId ? t('style.saved') : t('tryon.keep')} variant={keptId ? 'outline' : 'primary'} icon={keptId ? 'bookmarkFilled' : 'bookmark'} onPress={keep} disabled={!!keptId} style={{ flex: 1 }} />

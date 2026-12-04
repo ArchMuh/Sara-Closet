@@ -7,3 +7,12 @@ export async function pickPhotoFromLibrary(): Promise<string | null> {
   if (res.canceled || !res.assets?.length) return null;
   return res.assets[0].uri;
 }
+
+/** Takes one photo with the camera. Returns its URI, or null if cancelled or camera access was denied. */
+export async function takePhotoWithCamera(): Promise<string | null> {
+  const perm = await ImagePicker.requestCameraPermissionsAsync();
+  if (!perm.granted) return null;
+  const res = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', allowsEditing: false, quality: 1 });
+  if (res.canceled || !res.assets?.length) return null;
+  return res.assets[0].uri;
+}

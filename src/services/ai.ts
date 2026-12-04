@@ -23,7 +23,7 @@ export interface AiSettings {
   accessCode: string;
 }
 
-export type ModelPerson = 'woman' | 'man' | 'neutral';
+export type ModelPerson = 'woman' | 'man' | 'neutral' | 'me';
 
 export class AiError extends Error {
   constructor(
@@ -131,7 +131,12 @@ export async function aiStudioPhoto(s: AiSettings, sourceUri: string, label?: st
 }
 
 /** One model wearing every piece of a look: clothes, shoes, bag and accessories. */
-export async function aiTryOn(s: AiSettings, items: { slot: Slot; label: string; photo: PhotoRef | null | undefined }[], person: ModelPerson): Promise<string> {
+export async function aiTryOn(
+  s: AiSettings,
+  items: { slot: Slot; label: string; photo: PhotoRef | null | undefined }[],
+  person: ModelPerson,
+  mePhotos: string[] = [],
+): Promise<string> {
   const payload: { slot: Slot; label: string; image: { mimeType: string; data: string } }[] = [];
   for (const it of items) {
     const uri = photoUri(it.photo);
@@ -139,7 +144,13 @@ export async function aiTryOn(s: AiSettings, items: { slot: Slot; label: string;
     payload.push({ slot: it.slot, label: it.label, image: await encode(uri, items.length > 4 ? 640 : 768) });
   }
   if (!payload.length) throw new AiError('None of these pieces has a photo', 'failed');
-  const out = await post(s, '/v1/tryon', { items: payload, person });
+  // "On me": the user's own photos go first, only for this request (the server doesn't keep them).
+  const self: { mimeType: string; data: string }[] = [];
+  if (person === 'me') {
+    for (const rel of mePhotos.slice(0, 3)) if (fileExists(rel)) self.push(await encode(fileUri(rel), 1024));
+    if (!self.length) throw new AiError('Add a photo of yourself first', 'failed');
+  }
+  const out = await post(s, '/v1/tryon', { items: payload, person, ...(self.length ? { self } : {}) });
   return saveTemp(out, 'ai-tryon');
 }
 

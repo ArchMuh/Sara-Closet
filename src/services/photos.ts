@@ -14,13 +14,15 @@ import { SAMPLE_ASSETS } from '../sample/assets';
 const ROOT = 'sara';
 const CLOSET = `${ROOT}/closet`;
 const LOOKS = `${ROOT}/looks`;
+/** The user's own photos for "On me" try-on. Only on this phone; removed by Delete everything. */
+const ME = `${ROOT}/me`;
 
 function dir(rel: string): Directory {
   return new Directory(Paths.document, rel);
 }
 
 export function ensureDirs() {
-  for (const rel of [ROOT, CLOSET, LOOKS]) {
+  for (const rel of [ROOT, CLOSET, LOOKS, ME]) {
     const d = dir(rel);
     if (!d.exists) d.create({ intermediates: true, idempotent: true });
   }
@@ -28,6 +30,18 @@ export function ensureDirs() {
 
 export function itemDir(itemId: string): string {
   return `${CLOSET}/${itemId}`;
+}
+
+/** Stores a photo of the user for "On me" try-on (downscaled; orientation fixed). Returns its relative path. */
+export async function importMePhoto(sourceUri: string): Promise<string> {
+  ensureDirs();
+  const ctx = ImageManipulator.manipulate(sourceUri);
+  const ref = await ctx.renderAsync();
+  if (Math.max(ref.width, ref.height) > 1600) ctx.resize(ref.width >= ref.height ? { width: 1600 } : { height: 1600 });
+  const saved = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.88 });
+  const rel = `${ME}/me-${Date.now().toString(36)}.jpg`;
+  new File(saved.uri).copySync(new File(Paths.document, rel));
+  return rel;
 }
 
 /** Stores a "see it on a model" photo for a saved look; returns its relative path. */

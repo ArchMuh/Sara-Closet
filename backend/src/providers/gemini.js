@@ -9,8 +9,10 @@
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite-image';
 /** Cheap multimodal text model for detecting and tagging items. Override with GEMINI_TEXT_MODEL. */
 const DEFAULT_TEXT_MODEL = 'gemini-3.1-flash-lite';
+/** "On me" try-on: the lite model slims people and loses fine patterns; this one keeps body and identity (tested). */
+const DEFAULT_IDENTITY_MODEL = 'gemini-3.1-flash-image';
 
-function gemini({ key, model = DEFAULT_MODEL, textModel = DEFAULT_TEXT_MODEL, fetchImpl = fetch, timeoutMs = 90000 } = {}) {
+function gemini({ key, model = DEFAULT_MODEL, textModel = DEFAULT_TEXT_MODEL, identityModel = DEFAULT_IDENTITY_MODEL, fetchImpl = fetch, timeoutMs = 90000 } = {}) {
   const call = async (m, body) => {
     const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
       method: 'POST',
@@ -48,7 +50,7 @@ function gemini({ key, model = DEFAULT_MODEL, textModel = DEFAULT_TEXT_MODEL, fe
      * @param {{ prompt: string, images: { mimeType: string, data: string }[], aspectRatio?: string }} req
      * @returns {Promise<{ mimeType: string, data: string }>}
      */
-    async generate({ prompt, images, aspectRatio }) {
+    async generate({ prompt, images, aspectRatio, keepIdentity = false }) {
       if (!key) throw Object.assign(new Error('Gemini is not configured on the server'), { status: 503 });
       const body = {
         contents: [
@@ -62,7 +64,7 @@ function gemini({ key, model = DEFAULT_MODEL, textModel = DEFAULT_TEXT_MODEL, fe
           ...(aspectRatio ? { imageConfig: { aspectRatio } } : {}),
         },
       };
-      const json = await call(model, body);
+      const json = await call(keepIdentity ? identityModel : model, body);
       const parts = (((json.candidates || [])[0] || {}).content || {}).parts || [];
       for (const p of parts) {
         const d = p.inlineData || p.inline_data;

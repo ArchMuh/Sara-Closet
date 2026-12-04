@@ -129,6 +129,21 @@ describe('image routes', () => {
     expect(JSON.stringify(req.schema)).toContain('box_2d');
   });
 
+  it('dresses the user themselves: their photos first, identity kept', async () => {
+    const res = await post('/v1/tryon', {
+      person: 'me',
+      self: [{ mimeType: 'image/jpeg', data: 'SELF1' }, { mimeType: 'image/jpeg', data: 'SELF2' }],
+      items: [{ slot: 'top', label: 'tee', image: { mimeType: 'image/jpeg', data: 'AAAA' } }],
+    });
+    expect(res.status).toBe(200);
+    const req = requests.at(-1);
+    expect(req.images.map((i) => i.data)).toEqual(['SELF1', 'SELF2', 'AAAA']);
+    expect(req.prompt).toContain('THIS SAME PERSON');
+    expect(req.keepIdentity).toBe(true);
+    expect(req.prompt).toContain('image 3: tee');
+    expect((await post('/v1/tryon', { person: 'me', items: [{ slot: 'top', label: 'tee', image: { mimeType: 'image/jpeg', data: 'AAAA' } }] })).status).toBe(400);
+  });
+
   it('rejects a request without images', async () => {
     expect((await post('/v1/analyze', {})).status).toBe(400);
     expect((await post('/v1/studio', {})).status).toBe(400);

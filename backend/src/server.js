@@ -2,7 +2,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { sanitizeQuery } = require('./validate.js');
-const { studioPrompt, tryOnPrompt, analyzeRequest, SLOT_WORDS } = require('./prompts.js');
+const { studioPrompt, tryOnPrompt, selfTryOnPrompt, analyzeRequest, SLOT_WORDS } = require('./prompts.js');
 
 const MAX_BODY = 4 * 1024;
 /** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
@@ -197,6 +197,13 @@ function createLookupHandler({
           .map((it) => ({ slot: it && SLOT_WORDS[it.slot] ? it.slot : 'accessory', label: it && it.label, image: imageInput(it && it.image) }))
           .filter((it) => it.image);
         if (!items.length) return send(res, 400, { error: 'at least one item image required' });
+        // "On me": up to 3 photos of the user themselves, sent first so the prompt can refer to them.
+        const self = (Array.isArray(body.self) ? body.self.slice(0, 3) : []).map(imageInput).filter(Boolean);
+        if (body.person === 'me') {
+          if (!self.length) return send(res, 400, { error: 'at least one photo of yourself required' });
+          const images = [...self, ...items.map((it) => it.image)];
+          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length }), images, aspectRatio: '2:3', keepIdentity: true });
+        }
         const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
         return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person }), images: items.map((it) => it.image), aspectRatio: '2:3' });
       }

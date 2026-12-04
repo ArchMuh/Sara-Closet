@@ -30,7 +30,9 @@ export interface Settings {
   /** Passphrase the Sara server may require for AI photos (SARA_ACCESS_CODE). */
   accessCode: string;
   /** Who wears the looks in "See it on a model". */
-  modelPerson: 'woman' | 'man' | 'neutral';
+  modelPerson: 'woman' | 'man' | 'neutral' | 'me';
+  /** Photos of the user for "On me" try-on (relative paths, up to 3). */
+  mePhotos: string[];
   /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
   wallet: Wallet;
 }
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiPhotos: false,
   accessCode: '',
   modelPerson: 'woman',
+  mePhotos: [],
   wallet: EMPTY_WALLET,
 };
 
