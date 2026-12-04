@@ -11,7 +11,7 @@ import { canAdjustPhoto, cleanupAfterSave, redoStudio, startEditDraft, startRepl
 import { useApp } from '@/state/app';
 import { pickPhotoFromLibrary } from '@/state/pick';
 import { Banner, Button, GarmentImage, Hairline, Header, IconButton, SampleTag, Screen, Txt } from '@/ui/components';
-import { describeGarment } from '@/ui/outfit';
+import { describeGarment, fabricLabel } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
@@ -143,7 +143,7 @@ export default function ItemDetail() {
             <Row label={t('review.sleeves')} value={g.sleeve ? tk('sleeve', g.sleeve) : null} />
             <Row label={t('review.length')} value={g.length ? tk('length', g.length) : null} />
             <Row label={t('review.size')} value={g.size} />
-            <Row label={t('review.material')} value={g.material} />
+            <Row label={t('review.material')} value={fabricLabel(g.material) || null} />
             <Row label={t('review.productCode')} value={g.productCode} />
             <Row label={t('review.notes')} value={g.notes} />
             <Row label={t('item.timesWorn')} value={String(g.timesWorn)} />

@@ -1,4 +1,5 @@
 /** Mapping of the Sara server's AI piece detection (untrusted JSON) onto the app's own tags. Pure. */
+import { MATERIAL_BY_ID, MATERIAL_IDS } from './material';
 import { COLOR_BY_ID, PATTERNS, SEASONS, STYLES, SUBCATEGORIES, SUBCATEGORY_BY_ID } from './taxonomy';
 import { CATEGORIES, type Category, type Garment, type Pattern, type Season, type StyleTag } from './types';
 
@@ -12,6 +13,10 @@ export interface DetectedItem {
   pattern: Pattern | null;
   styles: StyleTag[];
   seasons: Season[];
+  /** Main fabric id (see material.ts), when the AI could tell. */
+  material: string | null;
+  /** Shape notes the studio shot must keep, e.g. "longer at the back, curved hem". */
+  details: string;
   box: { x: number; y: number; width: number; height: number };
 }
 
@@ -21,6 +26,7 @@ export const DETECT_VOCAB = {
   patterns: PATTERNS,
   styles: STYLES,
   seasons: SEASONS,
+  materials: MATERIAL_IDS,
 };
 
 /** Validates the server's untrusted JSON into detected items; anything off-vocabulary is dropped. */
@@ -49,6 +55,8 @@ export function sanitizeDetected(raw: unknown): DetectedItem[] {
       pattern: PATTERNS.includes(it.pattern as Pattern) ? (it.pattern as Pattern) : null,
       styles: list(it.styles, STYLES, 3),
       seasons: list(it.seasons, SEASONS, 4),
+      material: typeof it.material === 'string' && MATERIAL_BY_ID[it.material] ? it.material : null,
+      details: typeof it.details === 'string' ? it.details.replace(/\s+/g, ' ').trim().slice(0, 160) : '',
       box: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
     });
   }
@@ -67,6 +75,14 @@ export function detectedToGarment(d: DetectedItem): Partial<Garment> {
     pattern: d.pattern,
     styles: d.styles.length ? d.styles : (info?.styles ?? []),
     seasons: d.seasons,
-    ...(info ? { formality: info.formality, sleeve: info.sleeve ?? null, length: info.length ?? null } : {}),
+    material: d.material,
+    shape: d.details || null,
+    ...(info
+      ? {
+          formality: Math.min(5, Math.max(1, info.formality + (d.material ? MATERIAL_BY_ID[d.material].formality : 0))),
+          sleeve: info.sleeve ?? null,
+          length: info.length ?? null,
+        }
+      : {}),
   };
 }

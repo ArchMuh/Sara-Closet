@@ -5,7 +5,7 @@
 import { CONFIDENT, type GarmentSuggestions } from '../core/suggestions';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
 import type { Garment } from '../core/types';
-import { aiAnalyze, aiReady, aiStudioPhoto, detectedToGarment, type AiSettings, type DetectedItem } from '../services/ai';
+import { aiAnalyze, aiReady, aiStudioPhoto, detectedToGarment, type AiSettings, type DetectedItem, type StudioHints } from '../services/ai';
 import { cropToTemp, deleteItemFiles, fileExists, fileUri, importAiPhoto, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
 import { analyzeGarmentPhoto } from '../services/recognition';
 import { SaraVision } from '../../modules/sara-vision';
@@ -148,21 +148,26 @@ export async function makeCutout(): Promise<void> {
   updateDraft({ cutoutPath: cut.path, cutoutSize: { width: cut.width, height: cut.height }, useCutout: true, useAi: false, crop: null });
 }
 
+/** The piece's own name, cut notes and fabric (from AI tagging or the user), falling back to a type label. */
+function hintsFor(g: Garment, label?: string | null): StudioHints {
+  return { label: g.name || label, details: g.shape, material: g.material };
+}
+
 /** One retry: image models occasionally return nothing or time out. */
-async function studioWithRetry(ai: AiSettings, uri: string, label?: string | null): Promise<string> {
+async function studioWithRetry(ai: AiSettings, uri: string, hints: StudioHints): Promise<string> {
   try {
-    return await aiStudioPhoto(ai, uri, label);
+    return await aiStudioPhoto(ai, uri, hints);
   } catch (e) {
     const kind = (e as { kind?: string }).kind;
     if (kind && kind !== 'failed') throw e; // wrong code, offline, billing: retrying won't help
-    return aiStudioPhoto(ai, uri, label);
+    return aiStudioPhoto(ai, uri, hints);
   }
 }
 
 /** Studio photo for a saved piece from its kept original (fixes old or failed shots). Returns the updated record. */
 export async function redoStudio(ai: AiSettings, g: Garment, label: string): Promise<Garment> {
   if (g.originalPhoto?.kind !== 'file' || !fileExists(g.originalPhoto.path)) throw new Error('The original photo is missing');
-  const saved = await importAiPhoto(g.id, await studioWithRetry(ai, fileUri(g.originalPhoto.path), g.name || label));
+  const saved = await importAiPhoto(g.id, await studioWithRetry(ai, fileUri(g.originalPhoto.path), hintsFor(g, label)));
   const display = await renderDisplay(g.id, saved.path, null);
   return { ...g, photo: { kind: 'file', path: display }, aiPhoto: { kind: 'file', path: saved.path }, aiStudio: true, crop: null, backgroundRemoved: false, updatedAt: new Date().toISOString() };
 }
@@ -175,7 +180,7 @@ export async function makeAiStudio(ai: AiSettings, label?: string | null, fresh 
     updateDraft({ useAi: true, crop: null });
     return;
   }
-  const tmp = await studioWithRetry(ai, fileUri(d.originalPath), label);
+  const tmp = await studioWithRetry(ai, fileUri(d.originalPath), hintsFor(d.garment, label));
   const saved = await importAiPhoto(d.id, tmp);
   if (getDraft()?.id !== d.id) return;
   updateDraft({ aiPath: saved.path, aiSize: { width: saved.width, height: saved.height }, useAi: true, crop: null, aiError: null });
@@ -290,7 +295,7 @@ export async function addAllDetected(ai: AiSettings, save: (g: Garment) => Promi
       let ai_: { path: string } | null = null;
       let cut: string | null = null;
       try {
-        ai_ = await importAiPhoto(id, await studioWithRetry(ai, fileUri(orig.path), item.name));
+        ai_ = await importAiPhoto(id, await studioWithRetry(ai, fileUri(orig.path), { label: item.name, details: item.details, material: item.material }));
       } catch {
         // Fall back to the on-device cut-out on white, so it never shows the raw room photo if avoidable.
         try {

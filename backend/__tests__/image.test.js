@@ -45,6 +45,13 @@ describe('prompts', () => {
     expect(p).toContain('black denim jacket');
     expect(p).toMatch(/white/i);
     expect(p).toMatch(/Do not add/);
+    expect(p).toMatch(/silhouette/);
+  });
+  it('studio prompt carries shape notes and fabric when known', () => {
+    const p = studioPrompt({ label: 'jacket', details: 'hip length front, longer curved back hem', material: 'linen' });
+    expect(p).toContain('Key details to keep: hip length front, longer curved back hem.');
+    expect(p).toContain('The fabric is linen');
+    expect(studioPrompt({ label: 'jacket' })).not.toContain('Key details');
   });
   it('try-on prompt lists every item, including bags and shoes', () => {
     const p = tryOnPrompt({ items: [{ slot: 'top', label: 'white tee' }, { slot: 'shoes', label: 'loafers' }, { slot: 'accessory', label: 'black tote bag' }], person: 'man' });
@@ -96,8 +103,10 @@ describe('image routes', () => {
   });
 
   it('makes a studio photo from one image', async () => {
-    const res = await post('/v1/studio', { image: { mimeType: 'image/jpeg', data: 'AAAA' }, label: 'jacket' });
+    const res = await post('/v1/studio', { image: { mimeType: 'image/jpeg', data: 'AAAA' }, label: 'jacket', details: 'longer back hem', material: 'wool' });
     expect(res.status).toBe(200);
+    expect(requests.at(-1).prompt).toContain('longer back hem');
+    expect(requests.at(-1).prompt).toContain('The fabric is wool');
     expect((await res.json()).image.data).toBe(PIXEL);
     expect(requests.at(-1).images).toHaveLength(1);
     expect(requests.at(-1).aspectRatio).toBe('2:3');
@@ -120,13 +129,16 @@ describe('image routes', () => {
   });
 
   it('finds and tags the pieces in a photo using the app vocabulary', async () => {
-    const res = await post('/v1/analyze', { image: { mimeType: 'image/jpeg', data: 'AAAA' }, vocab: { subcategories: ['jeans', 'tshirt'], colors: ['black'] } });
+    const res = await post('/v1/analyze', { image: { mimeType: 'image/jpeg', data: 'AAAA' }, vocab: { subcategories: ['jeans', 'tshirt'], colors: ['black'], materials: ['linen', 'silk'] } });
     expect(res.status).toBe(200);
     expect((await res.json()).items).toHaveLength(8);
     const req = requests.at(-1);
     expect(req.images).toHaveLength(1);
     expect(JSON.stringify(req.schema)).toContain('jeans');
     expect(JSON.stringify(req.schema)).toContain('box_2d');
+    expect(JSON.stringify(req.schema)).toContain('"linen"');
+    expect(req.schema.properties.items.items.required).toEqual(expect.arrayContaining(['material', 'details']));
+    expect(req.prompt).toMatch(/longer at the back/);
   });
 
   it('dresses the user themselves: their photos first, identity kept', async () => {

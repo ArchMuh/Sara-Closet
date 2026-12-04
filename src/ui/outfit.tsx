@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { MATERIAL_BY_ID } from '../core/material';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
 import type { Garment, Reason, Slot } from '../core/types';
 import { getLang, t, tk } from '../i18n';
@@ -12,6 +13,12 @@ export function describeGarment(g: Garment | undefined): string {
   const color = g.primaryColor ? tk('color', g.primaryColor) : '';
   const s = getLang() === 'ar' ? `${type} ${color}` : `${color} ${type}`;
   return s.trim().toLowerCase();
+}
+
+/** A stored fabric for display: AI-read ids ("linen") in the user's language, typed text as typed. */
+export function fabricLabel(material: string | null | undefined): string {
+  if (!material) return '';
+  return MATERIAL_BY_ID[material] ? tk('fabric', material) : material;
 }
 
 function reasonText(r: Reason, byId: Map<string, Garment>): string {
@@ -36,6 +43,10 @@ function reasonText(r: Reason, byId: Map<string, Garment>): string {
       return t('reason.weatherFit', { weather: tk('weather', p.weather).toLowerCase() });
     case 'occasionFit':
       return t('reason.occasionFit', { occasion: tk('occasion', p.occasion).toLowerCase() });
+    case 'fabricPair':
+      return t('reason.fabricPair', { fa: tk('fabric', p.fa).toLowerCase(), fb: tk('fabric', p.fb).toLowerCase() });
+    case 'fabricWeather':
+      return t('reason.fabricWeather', { fabric: tk('fabric', p.fabric).toLowerCase(), weather: tk('weather', p.weather).toLowerCase() });
     case 'styleMatch':
       return t('reason.styleMatch', { style: tk('style', p.style).toLowerCase() });
     default:

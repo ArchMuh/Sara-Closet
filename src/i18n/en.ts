@@ -184,7 +184,7 @@ export const en = {
   'review.pattern': 'Pattern',
   'review.style': 'Style',
   'review.more': 'More details',
-  'review.moreNote': 'Only add these if you know them. Sara never guesses brand, size or fabric from a photo.',
+  'review.moreNote': 'Only add these if you know them. Sara never guesses brand or size from a photo; with AI on it reads the fabric, so check it.',
   'review.formality': 'Formality',
   'review.seasons': 'Seasons',
   'review.sleeves': 'Sleeves',
@@ -272,6 +272,10 @@ export const en = {
   'reason.weatherFit': 'the weight suits {weather} weather',
   'reason.styleMatch': 'every piece shares a {style} mood',
   'reason.dressLed': 'the {item} does the work on its own',
+  'fabric.linen': 'Linen', 'fabric.cotton': 'Cotton', 'fabric.seersucker': 'Seersucker', 'fabric.silk': 'Silk', 'fabric.satin': 'Satin', 'fabric.chiffon': 'Chiffon', 'fabric.lace': 'Lace', 'fabric.viscose': 'Viscose', 'fabric.jersey': 'Jersey', 'fabric.polyester': 'Polyester', 'fabric.denim': 'Denim', 'fabric.knit': 'Knit', 'fabric.wool': 'Wool', 'fabric.cashmere': 'Cashmere', 'fabric.tweed': 'Tweed', 'fabric.corduroy': 'Corduroy', 'fabric.velvet': 'Velvet', 'fabric.fleece': 'Fleece', 'fabric.leather': 'Leather', 'fabric.suede': 'Suede', 'fabric.nylon': 'Nylon', 'fabric.sequin': 'Sequins',
+  'reason.fabricPair': '{fa} with {fb} is a well-matched fabric pairing',
+  'reason.fabricWeather': '{fabric} keeps it comfortable in {weather} weather',
+  'review.fabricPick': 'Fabric',
   'reason.join': '{a}, and {b}',
 
   // outfits

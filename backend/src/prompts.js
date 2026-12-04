@@ -14,17 +14,23 @@ function clean(s, max = 80) {
 }
 
 /** Product-shot prompt for one garment photo. */
-function studioPrompt({ label } = {}) {
+function studioPrompt({ label, details, material } = {}) {
   const what = clean(label) || 'garment or fashion item';
+  const shape = clean(details, 160);
+  const fabric = clean(material, 30);
   return [
     `Turn this phone photo of a ${what} into a professional e-commerce product photo, like a premium fashion retailer's website.`,
     `Show ONLY the ${what}, front view, centred, filling about 70% of the frame.`,
+    'SHAPE IS THE PRIORITY: keep the exact silhouette, length and proportions of this piece as in the photo — overall length, where the hem falls, the hem line (straight, curved, longer at the back, high-low, asymmetric, slits or vents), the collar or lapel shape, sleeve length, fit and volume. Do not standardise it into a generic version of the garment.',
+    'If the back is longer than the front or the hem is uneven, use a slight three-quarter angle so the longer back panel stays clearly visible below the front.',
+    shape ? `Key details to keep: ${shape}.` : '',
+    fabric ? `The fabric is ${fabric}: render its true texture, weight, sheen and drape.` : '',
     `If the photo also shows other clothing, a person, shoes, a belt or a room (for example a vest or jacket worn over a shirt, or trousers worn with shoes), remove all of it completely and show the ${what} alone; where something covered part of the ${what}, reconstruct that part plausibly in the same fabric and pattern.`,
     'Clothing: ghost-mannequin style, with natural three-dimensional shape and volume as if worn by an invisible mannequin; neat and smoothed, no hanger, no hands, no mannequin, no body.',
     'Shoes, bags and accessories: a clean three-quarter studio product view.',
     'Pure white (#FFFFFF) seamless background, soft even studio lighting, a subtle natural shadow under the item.',
     'Keep the exact colour, fabric texture, pattern, print, logos, stitching, buttons, zips, hardware and proportions of the original item. Do not add, remove or invent any details. No text, no watermark.',
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 }
 
 /**
@@ -72,6 +78,7 @@ function analyzeRequest(vocab) {
   const patterns = list(vocab && vocab.patterns, 20);
   const styles = list(vocab && vocab.styles, 20);
   const seasons = list(vocab && vocab.seasons, 4);
+  const materials = list(vocab && vocab.materials, 40);
   const str = (e) => (e && e.length ? { type: 'STRING', enum: e } : { type: 'STRING' });
   const schema = {
     type: 'OBJECT',
@@ -89,9 +96,11 @@ function analyzeRequest(vocab) {
             pattern: str(patterns),
             styles: { type: 'ARRAY', items: str(styles) },
             seasons: { type: 'ARRAY', items: str(seasons) },
+            material: str(materials),
+            details: { type: 'STRING' },
             box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } },
           },
-          required: ['name', 'category', 'subcategory', 'primaryColor', 'pattern', 'styles', 'seasons', 'box_2d'],
+          required: ['name', 'category', 'subcategory', 'primaryColor', 'pattern', 'styles', 'seasons', 'material', 'details', 'box_2d'],
         },
       },
     },
@@ -105,6 +114,12 @@ function analyzeRequest(vocab) {
     'For each item give a short shop-style name (e.g. "Pleated wool trousers"), its category, the closest subcategory,',
     'its main colour and up to two accent colours, its pattern ("solid" if plain), 1–3 style tags, the seasons it suits,',
     'and box_2d = [ymin, xmin, ymax, xmax] normalised to 0–1000 around the whole item.',
+    'material: the main fabric, judged from the visible weave, sheen, drape, wrinkling and thickness (linen is slubby and creases;',
+    'silk and satin shine and drape; denim has a diagonal twill; knits show loops; wool and tweed look matte and fuzzy; leather and suede have no weave).',
+    'Pick the closest listed fabric; if it truly cannot be told, pick "polyester" for shiny synthetics or "cotton" for plain matte woven or jersey tops.',
+    'details: one short phrase (under 20 words) describing the cut and shape someone must keep when redrawing it:',
+    'length (cropped, hip, thigh, knee, long), hem shape (straight, curved, longer at the back, high-low, asymmetric, split),',
+    'collar or lapels, closure, sleeve length and fit (e.g. "hip length front, longer curved back hem, notch lapels, single button").',
   ].join(' ');
   return { prompt, schema };
 }

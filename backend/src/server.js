@@ -171,7 +171,7 @@ function createLookupHandler({
         if (!body) return undefined;
         const img = imageInput(body.image);
         if (!img) return send(res, 400, { error: 'image required (jpeg, png or webp, base64)' });
-        return generate(res, 'studio', { prompt: studioPrompt({ label: body.label }), images: [img], aspectRatio: '2:3' });
+        return generate(res, 'studio', { prompt: studioPrompt({ label: body.label, details: body.details, material: body.material }), images: [img], aspectRatio: '2:3' });
       }
       if (req.method === 'POST' && url.pathname === '/v1/analyze') {
         const body = await imageRequest(req, res, analyzeLimited);

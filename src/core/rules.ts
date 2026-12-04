@@ -46,7 +46,8 @@ export const RULES = {
     { band: 'hot', below: Infinity },
   ] as { band: WeatherBand; below: number }[],
 
-  pairWeights: { color: 3, pattern: 2, formality: 2, style: 1 },
+  /** `material` only counts when both pieces' fabrics are known. */
+  pairWeights: { color: 3, pattern: 2, formality: 2, style: 1, material: 2 },
   outfitWeights: { pairs: 0.6, occasion: 0.2, weather: 0.2 },
 
   /** Penalty per non-neutral colour beyond two in one outfit. */
@@ -56,6 +57,8 @@ export const RULES = {
   /** Penalty per piece worn within `recentDays` (variety). */
   recentlyWornPenalty: 0.03,
   recentDays: 7,
+  /** Weather-fit penalty per piece in a fabric wrong for the weather (linen in the cold, wool in the heat). */
+  offSeasonFabricPenalty: 0.12,
   /** Bonus when a warm layer is included in cool weather. */
   layerBonus: 0.05,
   /** Accessories are only added when they fit at least this well. */

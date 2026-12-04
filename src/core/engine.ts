@@ -12,6 +12,7 @@
  * Every returned item id is verified to exist in the provided closet.
  */
 import { hueDistance, isNeutral } from './color';
+import { materialCompat, materialOf, materialOffSeason, materialSuitsWeather, type MaterialInfo } from './material';
 import { RULES } from './rules';
 import { CATEGORY_DEFAULTS, SUBCATEGORY_BY_ID } from './taxonomy';
 import type {
@@ -37,20 +38,26 @@ export interface Effective {
   heel: boolean;
   styles: StyleTag[];
   patterned: boolean;
+  /** Main fabric, when known (AI-read, from the tag, or typed). */
+  material: MaterialInfo | null;
 }
 
 export function effective(g: Garment): Effective {
   const sub = g.subcategory ? SUBCATEGORY_BY_ID[g.subcategory] : undefined;
   const cat = g.category ? CATEGORY_DEFAULTS[g.category] : { formality: 2.5, warmth: 2 };
+  const material = materialOf(g.material);
+  const baseFormality = sub?.formality ?? cat.formality;
   return {
     g,
-    formality: g.formality ?? sub?.formality ?? cat.formality,
-    warmth: sub?.warmth ?? cat.warmth,
+    formality: g.formality ?? Math.min(5, Math.max(1, baseFormality + (material?.formality ?? 0))),
+    // Linen trousers are cooler than wool ones; accessories keep their type's warmth.
+    warmth: Math.max(0.5, (sub?.warmth ?? cat.warmth) + (material && g.category !== 'accessory' ? material.warmth : 0)),
     sleeve: g.sleeve ?? sub?.sleeve ?? null,
     length: g.length ?? sub?.length ?? null,
     heel: sub?.heel ?? false,
     styles: g.styles.length ? g.styles : (sub?.styles ?? []),
     patterned: !!g.pattern && g.pattern !== 'solid',
+    material,
   };
 }
 
@@ -129,14 +136,25 @@ export function patternCompat(a: Effective, b: Effective): number {
   return 0.72;
 }
 
+/** Fabric pairing, or null when either fabric is unknown (then it simply doesn't count). */
+export function fabricCompat(a: Effective, b: Effective): number | null {
+  if (!a.material || !b.material) return null;
+  const heavyLayer = [a, b].some((e) => e.g.category === 'outerwear' && e.material!.weight === 'heavy');
+  return materialCompat(a.material, b.material, heavyLayer);
+}
+
 export function pairScore(a: Effective, b: Effective): number {
   const w = RULES.pairWeights;
   const color = colorCompat(a.g, b.g);
   const pattern = patternCompat(a, b);
   const formality = 1 - Math.min(4, Math.abs(a.formality - b.formality)) / 4;
   const style = a.styles.some((s) => b.styles.includes(s)) ? 0.85 : 0.55;
-  return (w.color * color + w.pattern * pattern + w.formality * formality + w.style * style) /
-    (w.color + w.pattern + w.formality + w.style);
+  // Accessories and shoes are judged on colour and formality; fabric matters between clothes.
+  const clothes = (e: Effective) => e.g.category !== 'accessory' && e.g.category !== 'shoes';
+  const fabric = clothes(a) && clothes(b) ? fabricCompat(a, b) : null;
+  const fw = fabric == null ? 0 : w.material;
+  return (w.color * color + w.pattern * pattern + w.formality * formality + w.style * style + fw * (fabric ?? 0)) /
+    (w.color + w.pattern + w.formality + w.style + fw);
 }
 
 interface Scored {
@@ -199,6 +217,7 @@ export function scoreOutfit(items: Effective[], req: StyleRequest, lockedIds: Se
     weather = Math.max(0, 1 - Math.abs(warmth - w.targetWarmth) / 6);
     for (const e of items) {
       if (e.g.seasons.length && !e.g.seasons.some((s) => (w.seasons as string[]).includes(s))) weather -= 0.1;
+      if (e.material && ['top', 'bottom', 'dress', 'outerwear'].includes(e.g.category!) && materialOffSeason(e.material, req.weather)) weather -= RULES.offSeasonFabricPenalty;
     }
     weather = Math.max(0, weather);
     if (layer && req.weather === 'cool') bonus += RULES.layerBonus;
@@ -244,6 +263,20 @@ function explain(items: Effective[], req: StyleRequest, fits: { occasion: number
     reasons.push({ code: 'layered', params: { item: layer.id, weather: req.weather }, weight: 0.85 });
   } else if (req.weather && fits.weather >= 0.8) {
     reasons.push({ code: 'weatherFit', params: { weather: req.weather }, weight: 0.55 });
+  }
+  // Fabric: a deliberate texture pairing, or fabrics chosen for the weather.
+  const clothes = items.filter((e) => e.material && ['top', 'bottom', 'dress', 'outerwear'].includes(e.g.category!));
+  let bestPair: { a: Effective; b: Effective; v: number } | null = null;
+  for (let i = 0; i < clothes.length; i++) {
+    for (let j = i + 1; j < clothes.length; j++) {
+      const v = fabricCompat(clothes[i], clothes[j]) ?? 0;
+      if (v >= 0.84 && (!bestPair || v > bestPair.v)) bestPair = { a: clothes[i], b: clothes[j], v };
+    }
+  }
+  if (bestPair) reasons.push({ code: 'fabricPair', params: { a: bestPair.a.g.id, b: bestPair.b.g.id, fa: bestPair.a.material!.id, fb: bestPair.b.material!.id }, weight: 0.82 });
+  if (req.weather) {
+    const suited = clothes.find((e) => materialSuitsWeather(e.material!, req.weather!));
+    if (suited) reasons.push({ code: 'fabricWeather', params: { item: suited.g.id, fabric: suited.material!.id, weather: req.weather }, weight: 0.78 });
   }
   if (req.occasion && fits.occasion >= 0.85) reasons.push({ code: 'occasionFit', params: { occasion: req.occasion }, weight: 0.7 });
   if (!reasons.length && items.length >= 2) {

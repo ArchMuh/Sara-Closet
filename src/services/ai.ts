@@ -10,6 +10,7 @@ import * as Network from 'expo-network';
 import { Image as RNImage } from 'react-native';
 
 import { DETECT_VOCAB, sanitizeDetected, type DetectedItem } from '../core/detect';
+import { materialOf } from '../core/material';
 import type { PhotoRef, Slot } from '../core/types';
 import { SAMPLE_ASSETS } from '../sample/assets';
 import { canMakeAiImage, chargeAiImage } from '../state/billing';
@@ -124,9 +125,23 @@ async function saveTemp(img: { mimeType: string; data: string }, prefix: string)
 }
 
 /** Studio product shot of one piece. Sends only that piece's photo (and an optional short label). */
-export async function aiStudioPhoto(s: AiSettings, sourceUri: string, label?: string | null): Promise<string> {
+/** What the studio shot should know about the piece beyond the photo. */
+export interface StudioHints {
+  label?: string | null;
+  /** Cut and shape to keep, e.g. "longer curved back hem". */
+  details?: string | null;
+  /** Main fabric, e.g. "linen". */
+  material?: string | null;
+}
+
+export async function aiStudioPhoto(s: AiSettings, sourceUri: string, hints: StudioHints = {}): Promise<string> {
   const image = await encode(sourceUri, 1024);
-  const out = await post(s, '/v1/studio', { image, label: label ?? undefined });
+  const out = await post(s, '/v1/studio', {
+    image,
+    label: hints.label || undefined,
+    details: hints.details || undefined,
+    material: materialOf(hints.material)?.id ?? undefined,
+  });
   return saveTemp(out, 'ai-studio');
 }
 

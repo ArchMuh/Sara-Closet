@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 
+import { materialOf } from '@/core/material';
 import { SHOW } from '@/core/suggestions';
 import { COLORS, PATTERNS, SEASONS, STYLES, SUBCATEGORY_BY_ID, subcategoriesFor } from '@/core/taxonomy';
 import { CATEGORIES, type Category, type Garment, type Length, type Sleeve } from '@/core/types';
@@ -11,10 +12,12 @@ import { useApp } from '@/state/app';
 import { setDraft, updateDraftGarment, useDraft } from '@/state/draft';
 import { Banner, Button, Chip, ChipRow, Field, GarmentImage, Hairline, Header, Loading, Numbered, Screen, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
+import { fabricLabel } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
 const SLEEVES: Sleeve[] = ['sleeveless', 'short', 'long'];
 const LENGTHS: Length[] = ['mini', 'knee', 'midi', 'maxi'];
+const QUICK_FABRICS = ['cotton', 'linen', 'silk', 'satin', 'viscose', 'polyester', 'denim', 'wool', 'knit', 'cashmere', 'leather', 'suede', 'velvet', 'chiffon', 'lace', 'jersey'];
 
 function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
@@ -257,7 +260,12 @@ export default function Review() {
               <Field label={t('review.price')} value={g.price ?? ''} onChangeText={(v) => set({ price: v || null })} autoCapitalize="none" />
               <Field label={t('review.brand')} value={g.brand ?? ''} onChangeText={(v) => set({ brand: v || null })} autoCapitalize="words" />
               <Field label={t('review.size')} value={g.size ?? ''} onChangeText={(v) => set({ size: v || null })} autoCapitalize="characters" />
-              <Field label={t('review.material')} value={g.material ?? ''} onChangeText={(v) => set({ material: v || null })} />
+              <Field label={t('review.material')} value={fabricLabel(g.material)} onChangeText={(v) => set({ material: v || null })} />
+              <ChipRow>
+                {QUICK_FABRICS.map((f) => (
+                  <Chip key={f} label={tk('fabric', f)} selected={materialOf(g.material)?.id === f} onPress={() => set({ material: materialOf(g.material)?.id === f ? null : f })} />
+                ))}
+              </ChipRow>
               <Field label={t('review.productCode')} value={g.productCode ?? ''} onChangeText={(v) => set({ productCode: v || null })} autoCapitalize="characters" />
               <Field label={t('review.notes')} value={g.notes ?? ''} onChangeText={(v) => set({ notes: v || null })} multiline />
             </View>

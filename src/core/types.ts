@@ -78,6 +78,8 @@ export interface Garment {
   name?: string | null;
   /** Price as shown on the tag or product page, e.g. "199.00 AED". */
   price?: string | null;
+  /** Cut and shape notes from AI tagging ("longer curved back hem"); keeps studio shots faithful. */
+  shape?: string | null;
   /** AI studio product shot (opt-in; made by the user's Sara server with Google Gemini). */
   aiPhoto?: PhotoRef | null;
   /** True when `photo` was made from aiPhoto. */
@@ -121,7 +123,9 @@ export type ReasonCode =
   | 'occasionFit'
   | 'weatherFit'
   | 'styleMatch'
-  | 'dressLed';
+  | 'dressLed'
+  | 'fabricPair'
+  | 'fabricWeather';
 
 export interface Reason {
   code: ReasonCode;
