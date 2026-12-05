@@ -37,7 +37,8 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 | Commit | Change |
 |---|---|
-| (latest) | **Wardrobe insights** (Closet → Insights, `src/app/insights.tsx`, logic in `src/core/insights.ts`): closet value, cost per wear (best and worst value; prices parsed from text like "199.00 AED", "1.299,00 €"; main currency only), pieces not worn in 90 days, colour mix bar, category mix, and a "Could go" list (long unworn and a near-copy of a worn piece, or hard to style). Wears only count when "Worn today" is tapped. |
+| (latest) | **Occasion first, weather fit, and real local weather.** Style screen asks "What's the occasion?" and "What's the weather?" up front (filters keep coverage, heels, temperature). Every look (Style, Today, saved look) shows "Suits cool, mild weather · Good for work, date" (`src/core/fit.ts`, `FitLine`), and flags looks that don't match what was asked. **Local weather:** Settings → Local weather, pick a city (Open-Meteo geocoding; no key, no GPS, opt-in). Today shows the forecast line and builds looks for today's band (falls back to any weather if nothing fits); Style starts from today's weather. `src/services/weather.ts`, `src/state/weather.ts`. Open-Meteo is blocked from the cloud sandbox, so only parsers are unit-tested. **Daily notification not done:** needs `expo-notifications` (native) → a new EAS build, not OTA. |
+| `b8d3d25` | **Wardrobe insights** (Closet → Insights, `src/app/insights.tsx`, logic in `src/core/insights.ts`): closet value, cost per wear (best and worst value; prices parsed from text like "199.00 AED", "1.299,00 €"; main currency only), pieces not worn in 90 days, colour mix bar, category mix, and a "Could go" list (long unworn and a near-copy of a worn piece, or hard to style). Wears only count when "Worn today" is tapped. |
 | `b10f4ce` | **"Should I buy this?"** Today → "Should I buy this?" opens the add flow in check mode (photo, library or tag scan). After review, "See what it goes with" (`src/app/consider.tsx`) shows a verdict, how many different outfits it makes, how many owned pieces it goes with, near-duplicates you own (% alike), and the top 3 outfits. "I bought it" saves it; "Not buying" deletes the draft. Logic in `src/core/consider.ts` (`similarity`, `considerPiece`), on the phone only. |
 | `d53c9bb` | **Outfit board and Story share** (`src/app/board.tsx`, layout in `src/core/board.ts`). From a saved look or a suggestion, "Share as a board" lays out the real photos on a 9:16 canvas (caption, date, piece names, 5 backgrounds; light tiles on black), exports a 1080×1920 PNG with react-native-svg `toDataURL` and opens the share sheet. No new native module, so it ships over the air. |
 | `8ccc770` | **Layered tops on try-on.** A **+** on the outermost top adds another top (up to 3). The order is picked by type (tank/sports → tee → shirt/blouse/polo → sweater/hoodie), so a shirt goes under a sweater. Each layer can be changed in place or removed; saved looks store `layers`. The prompts list tops from the body outwards, and edits say UNDER/OVER which piece. |
@@ -48,7 +49,7 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 Key files added for these: `src/core/wear.ts` (worn pieces, layers, diffs), `src/core/body.ts` (measurements), `src/app/measurements.tsx`, `src/ui/measureGuide.tsx`. On the backend: `editTryOnPrompt`, `bodyRule`, the multi-top `layeringRules` in `backend/src/prompts.js`, and the `/v1/tryon/edit` route in `backend/src/server.js`.
 
-Test counts: **173 app tests** and **31 server tests**, all passing. Typecheck and lint are clean.
+Test counts: **186 app tests** and **31 server tests**, all passing. Typecheck and lint are clean.
 
 **Not live-tested against Gemini yet** (unit tests only): `/v1/tryon/edit`, the measurements line, side-view head angle, and layered tops. The owner is testing on the phone.
 
@@ -76,7 +77,7 @@ The owner finds AI faces and some clothes and accessories poor ("I need somethin
 3. ~~**Wardrobe insights:**~~ Done (see §3); not yet tried on a phone. cost per wear, pieces unworn for 90 days, colour mix, a declutter list.
 4. **"What's missing":** the 1–2 pieces that unlock the most new outfits, with shop links (possible affiliate income).
 5. **Trip packing list** (fewest pieces, most outfits for N days and occasions) and an **outfit calendar**.
-6. **Daily outfit notification** using real local weather (opt-in location).
+6. **Daily outfit notification** using real local weather. Weather part done (city in Settings). The notification needs `expo-notifications` and a new native build (not possible over the air).
 7. **Exact product photos and accessory compositing** (see §4).
 8. **Share and vote with friends.** Needs server accounts first.
 

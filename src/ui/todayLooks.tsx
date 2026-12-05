@@ -9,7 +9,8 @@ import type { Category, OutfitSuggestion } from '@/core/types';
 import { t, tk } from '@/i18n';
 import { useApp } from '@/state/app';
 import { Button, Numbered, Txt } from '@/ui/components';
-import { Collage, reasonSentence } from '@/ui/outfit';
+import { Collage, FitLine, reasonSentence } from '@/ui/outfit';
+import { useTodayWeather } from '@/state/weather';
 import { space } from '@/ui/theme';
 
 const READINESS: Category[] = ['top', 'bottom', 'dress', 'shoes', 'outerwear'];
@@ -24,7 +25,16 @@ export function TodayLooks() {
   const { width } = useWindowDimensions();
   const cardW = width - space.md * 2;
   const closet = app.closetFor('mine');
-  const result = useMemo(() => generateOutfits(closet, { maxOutfits: 10 }), [closet]);
+  const today = useTodayWeather();
+  const band = today.data?.band;
+  // Dressed for today's real weather when a city is set; if nothing fits it, fall back to any weather.
+  const result = useMemo(() => {
+    if (band) {
+      const r = generateOutfits(closet, { maxOutfits: 10, weather: band });
+      if (r.outfits.some((l) => l.key && l.complete)) return r;
+    }
+    return generateOutfits(closet, { maxOutfits: 10 });
+  }, [closet, band]);
   const looks = result.outfits.filter((l) => l.key && l.complete);
   const [saved, setSaved] = useState<Record<string, true>>({});
   const [worn, setWorn] = useState<Record<string, true>>({});
@@ -36,7 +46,7 @@ export function TodayLooks() {
     if (!saved[look.key] || wornToday) {
       const existing = app.outfits.find((o) => o.source === 'mine' && JSON.stringify(o.items) === JSON.stringify(look.items));
       if (existing) await app.saveOutfit({ ...existing, wornDates: wornToday ? [...existing.wornDates, now] : existing.wornDates });
-      else await app.saveOutfit({ id: uuid.v4(), source: 'mine', items: look.items, occasion: null, weather: null, createdAt: now, wornDates: wornToday ? [now] : [] });
+      else await app.saveOutfit({ id: uuid.v4(), source: 'mine', items: look.items, occasion: null, weather: band ?? null, createdAt: now, wornDates: wornToday ? [now] : [] });
     }
     setSaved((s) => ({ ...s, [look.key]: true }));
     if (wornToday) setWorn((s) => ({ ...s, [look.key]: true }));
@@ -96,6 +106,7 @@ export function TodayLooks() {
             <View key={look.key} style={{ width: cardW, gap: space.sm }}>
               <Collage items={look.items} closet={closet} onPressItem={(_, id) => router.push(`/item/${id}`)} />
               {sentence ? <Txt variant="body">{sentence}</Txt> : null}
+              <FitLine items={look.items} closet={closet} weather={band} />
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 <Button label={saved[look.key] ? t('style.saved') : t('style.saveLook')} icon={saved[look.key] ? 'bookmarkFilled' : 'bookmark'} onPress={() => save(look, false)} disabled={!!saved[look.key]} style={{ flex: 1 }} />
                 <Button label={worn[look.key] ? t('style.wornLogged') : t('style.wornToday')} icon={worn[look.key] ? 'check' : undefined} onPress={() => save(look, true)} disabled={!!worn[look.key]} style={{ flex: 1 }} />

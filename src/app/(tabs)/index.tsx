@@ -4,6 +4,7 @@ import { FlatList, Pressable, ScrollView, View } from 'react-native';
 
 import { getLang, t } from '@/i18n';
 import { useApp } from '@/state/app';
+import { WeatherLine } from '@/ui/weatherLine';
 import { Banner, Button, GarmentImage, Hairline, Numbered, Screen, TILE_RATIO, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
 import { describeGarment } from '@/ui/outfit';
@@ -36,6 +37,7 @@ export default function Today() {
           <Txt variant="display" accessibilityRole="header">
             {t('today.title')}
           </Txt>
+          <WeatherLine />
         </View>
 
         <TodayLooks />

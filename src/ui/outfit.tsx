@@ -1,10 +1,11 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { lookFit } from '../core/fit';
 import { MATERIAL_BY_ID } from '../core/material';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
-import type { Garment, Reason, Slot } from '../core/types';
+import type { Garment, Occasion, Reason, Slot, WeatherBand } from '../core/types';
 import { getLang, t, tk } from '../i18n';
-import { GarmentImage } from './components';
+import { GarmentImage, Txt } from './components';
 
 /** "navy blazer" — colour + type, from the user's own (editable) details. */
 export function describeGarment(g: Garment | undefined): string {
@@ -150,3 +151,21 @@ const s = StyleSheet.create({
   col: { gap: 2 },
   badge: { position: 'absolute', top: 0, end: 0, flexDirection: 'row' },
 });
+
+/**
+ * "Suits: cool, mild weather · Good for: work, date". `weather` and `occasion` are the ones asked for;
+ * when the look doesn't suit them, that is said plainly.
+ */
+export function FitLine({ items, closet, weather, occasion }: { items: Partial<Record<Slot, string>>; closet: Garment[]; weather?: WeatherBand; occasion?: Occasion }) {
+  const f = lookFit(closet, items);
+  if (!f.weather.length && !f.occasions.length) return null;
+  const w = f.weather.length ? f.weather.map((b) => tk('weather', b).toLowerCase()).join(', ') : t('fit.noWeather');
+  const o = f.occasions.length ? f.occasions.map((x) => tk('occasion', x).toLowerCase()).join(', ') : t('fit.noOccasion');
+  const off = (weather && !f.weather.includes(weather)) || (occasion && !f.occasions.includes(occasion));
+  return (
+    <Txt variant="small" muted>
+      {t('fit.line', { weather: w, occasions: o })}
+      {off ? ` · ${t('fit.notQuite')}` : ''}
+    </Txt>
+  );
+}

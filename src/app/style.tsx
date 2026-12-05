@@ -2,7 +2,7 @@ import { uuid } from 'expo';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { MAX_OUTFITS, evaluateOutfit, generateOutfits, swapOptions } from '@/core/engine';
@@ -14,7 +14,9 @@ import { aiReady, aiStylist } from '@/services/ai';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Numbered, Screen, Toggle, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
-import { Collage, describeGarment, inspirationQuery, reasonSentence } from '@/ui/outfit';
+import { Collage, describeGarment, FitLine, inspirationQuery, reasonSentence } from '@/ui/outfit';
+import { WeatherLine } from '@/ui/weatherLine';
+import { useTodayWeather } from '@/state/weather';
 import { space } from '@/ui/theme';
 
 /** Looks shown at a time; "Show more" adds the next page. */
@@ -33,6 +35,17 @@ export default function StyleScreen() {
   const [occasion, setOccasion] = useState<Occasion | undefined>();
   const [weather, setWeather] = useState<WeatherBand | undefined>();
   const [temp, setTemp] = useState('');
+  const today = useTodayWeather();
+  // Start from today's real weather when the user has set a city; they can change it.
+  const [weatherFromToday, setWeatherFromToday] = useState(false);
+  const autoApplied = useRef(false);
+  useEffect(() => {
+    if (!autoApplied.current && today.data && weather === undefined) {
+      autoApplied.current = true;
+      setWeather(today.data.band);
+      setWeatherFromToday(true);
+    }
+  }, [today.data, weather]);
   const [coverage, setCoverage] = useState<CoverageLevel>('any');
   const [noHeels, setNoHeels] = useState(false);
   const [locked, setLocked] = useState<Partial<Record<Slot, string>>>({});
@@ -61,7 +74,10 @@ export default function StyleScreen() {
   const onTemp = (s: string) => {
     setTemp(s);
     const n = parseFloat(s.replace(',', '.'));
-    if (Number.isFinite(n)) setWeather(bandForTemperature(n));
+    if (Number.isFinite(n)) {
+      setWeather(bandForTemperature(n));
+      setWeatherFromToday(false);
+    }
   };
 
   const toggleLock = (slot: Slot, id: string) => {
@@ -147,7 +163,7 @@ export default function StyleScreen() {
   };
   const realLooks = allLooks.slice(0, shown);
   const errors = looks.filter((l) => !l.key).flatMap((l) => l.warnings);
-  const filterCount = [occasion, weather, coverage !== 'any' ? coverage : undefined, noHeels || undefined].filter(Boolean).length;
+  const filterCount = [coverage !== 'any' ? coverage : undefined, noHeels || undefined].filter(Boolean).length;
 
   return (
     <Screen>
@@ -171,6 +187,43 @@ export default function StyleScreen() {
             </Txt>
           ) : null}
 
+          <View style={{ gap: space.sm }}>
+            <Txt variant="labelStrong">{t('style.whatOccasion')}</Txt>
+            <ChipRow>
+              {OCCASIONS.map((o) => (
+                <Chip key={o} label={tk('occasion', o)} selected={occasion === o} onPress={() => setOccasion(occasion === o ? undefined : o)} />
+              ))}
+            </ChipRow>
+            <Txt variant="labelStrong">{t('style.whatWeather')}</Txt>
+            <ChipRow>
+              {today.data ? (
+                <Chip
+                  label={t('style.todayWeather', { place: today.place!.name, temp: today.data.dayTemp, band: tk('weather', today.data.band) })}
+                  selected={weatherFromToday && weather === today.data.band}
+                  onPress={() => {
+                    setTemp('');
+                    const on = !(weatherFromToday && weather === today.data!.band);
+                    setWeather(on ? today.data!.band : undefined);
+                    setWeatherFromToday(on);
+                  }}
+                />
+              ) : null}
+              {WEATHER.map((w) => (
+                <Chip
+                  key={w}
+                  label={`${tk('weather', w)} · ${t(`weather.${w}Hint` as 'weather.coldHint')}`}
+                  selected={!weatherFromToday && weather === w}
+                  onPress={() => {
+                    setTemp('');
+                    setWeatherFromToday(false);
+                    setWeather(weather === w && !weatherFromToday ? undefined : w);
+                  }}
+                />
+              ))}
+            </ChipRow>
+            {!today.place ? <WeatherLine /> : null}
+          </View>
+
           <Pressable onPress={() => setShowFilters((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showFilters }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
             <Icon name="sliders" color={c.text} size={20} />
             <Txt variant="labelStrong" style={{ flex: 1 }}>
@@ -184,22 +237,6 @@ export default function StyleScreen() {
 
           {showFilters ? (
             <View style={{ gap: space.md }}>
-              <Txt variant="small" muted>
-                {t('style.occasion')}
-              </Txt>
-              <ChipRow>
-                {OCCASIONS.map((o) => (
-                  <Chip key={o} label={tk('occasion', o)} selected={occasion === o} onPress={() => setOccasion(occasion === o ? undefined : o)} />
-                ))}
-              </ChipRow>
-              <Txt variant="small" muted>
-                {t('style.weather')}
-              </Txt>
-              <ChipRow>
-                {WEATHER.map((w) => (
-                  <Chip key={w} label={`${tk('weather', w)} · ${t(`weather.${w}Hint` as 'weather.coldHint')}`} selected={weather === w} onPress={() => { setTemp(''); setWeather(weather === w ? undefined : w); }} />
-                ))}
-              </ChipRow>
               <Field label={t('style.temperature')} value={temp} onChangeText={onTemp} keyboardType="number-pad" />
               <Txt variant="small" muted>
                 {t('style.coverage')}
@@ -299,6 +336,7 @@ export default function StyleScreen() {
               />
               <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
                 {sentence ? <Txt variant="body">{sentence}</Txt> : null}
+                <FitLine items={look.items} closet={closet} weather={weather} occasion={occasion} />
                 {(look as RerankedOutfit).modelExplanation ? (
                   <Txt variant="body" muted>
                     {t('style.stylistSays', { note: (look as RerankedOutfit).modelExplanation! })}

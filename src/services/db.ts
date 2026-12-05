@@ -3,6 +3,7 @@
  * happens in memory. Nothing here talks to the network.
  */
 import { EMPTY_BODY, type BodyProfile } from '@/core/body';
+import type { WeatherPlace } from './weather';
 import { EMPTY_WALLET, type Wallet } from '../core/billing';
 import * as SQLite from 'expo-sqlite';
 
@@ -43,6 +44,8 @@ export interface Settings {
   body: BodyProfile;
   /** The measurements screen was offered once (first launch). */
   bodyAsked: boolean;
+  /** Opt-in: the city used for today's weather (Open-Meteo). null = no weather is fetched. */
+  weatherPlace: WeatherPlace | null;
   /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
   wallet: Wallet;
 }
@@ -59,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mePhotos: [],
   body: EMPTY_BODY,
   bodyAsked: false,
+  weatherPlace: null,
   wallet: EMPTY_WALLET,
 };
 

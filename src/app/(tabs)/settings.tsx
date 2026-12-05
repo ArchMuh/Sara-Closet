@@ -12,6 +12,7 @@ import { recognitionCapabilities } from '@/services/recognition';
 import { useApp } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Field, Hairline, Numbered, Screen, Toggle, Txt } from '@/ui/components';
 import { space } from '@/ui/theme';
+import { WeatherSettings } from '@/ui/weatherSettings';
 
 export default function Settings() {
   const app = useApp();
@@ -148,8 +149,11 @@ export default function Settings() {
         </View>
         <Hairline />
 
+        <WeatherSettings n={5} />
+        <Hairline />
+
         <View style={{ gap: space.md }}>
-          <Numbered n={5} label={t('settings.lookup')} right={<Txt variant="small" muted numberOfLines={1}>{lookupStatus}</Txt>} />
+          <Numbered n={6} label={t('settings.lookup')} right={<Txt variant="small" muted numberOfLines={1}>{lookupStatus}</Txt>} />
           <Toggle label={t('settings.lookupToggle')} value={s.lookupEnabled} onValueChange={(v) => app.updateSetting('lookupEnabled', v)} />
           <Txt variant="small" muted>
             {t('settings.lookupNote')}
@@ -174,7 +178,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={6} label={t('settings.data')} />
+          <Numbered n={7} label={t('settings.data')} />
           <Txt variant="body">{t('settings.privacy')}</Txt>
           <Button label={exporting ? t('settings.exporting') : t('settings.export')} icon="share" onPress={doExport} busy={exporting} />
           <Button label={t('settings.deleteAll')} icon="trash" variant="danger" onPress={deleteAll} />
@@ -183,7 +187,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={7} label={t('settings.updates')} />
+          <Numbered n={8} label={t('settings.updates')} />
           {Updates.isEnabled ? (
             <>
               <Txt variant="small" muted>
@@ -208,7 +212,7 @@ export default function Settings() {
         <Hairline />
 
         <View style={{ gap: space.sm }}>
-          <Numbered n={8} label={t('settings.about')} />
+          <Numbered n={9} label={t('settings.about')} />
           <Txt variant="small" muted>
             {t('settings.version', { v: Constants.expoConfig?.version ?? '1.0.0' })}
           </Txt>

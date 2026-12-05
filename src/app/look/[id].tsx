@@ -9,7 +9,7 @@ import { Banner, Button, Header, IconButton, Screen, Txt } from '@/ui/components
 import { Image } from 'expo-image';
 
 import { fileExists, fileUri } from '@/services/photos';
-import { Collage, reasonSentence } from '@/ui/outfit';
+import { Collage, FitLine, reasonSentence } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
 export default function LookDetail() {
@@ -58,6 +58,7 @@ export default function LookDetail() {
         <View style={{ paddingHorizontal: space.md, gap: space.md }}>
           {missing ? <Banner tone="warn" text={t('outfits.missingPieces', { n: missing })} /> : null}
           {sentence ? <Txt variant="body">{sentence}</Txt> : null}
+          <FitLine items={present} closet={closet} />
           <Txt variant="small" muted>
             {t('outfits.savedOn', { date: new Date(look.createdAt).toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined) })}
             {look.wornDates.length ? ` · ${t('outfits.wornCount', { n: look.wornDates.length })}` : ''}
