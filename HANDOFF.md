@@ -37,7 +37,8 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 | Commit | Change |
 |---|---|
-| (latest) | **"Should I buy this?"** Today → "Should I buy this?" opens the add flow in check mode (photo, library or tag scan). After review, "See what it goes with" (`src/app/consider.tsx`) shows a verdict, how many different outfits it makes, how many owned pieces it goes with, near-duplicates you own (% alike), and the top 3 outfits. "I bought it" saves it; "Not buying" deletes the draft. Logic in `src/core/consider.ts` (`similarity`, `considerPiece`), on the phone only. |
+| (latest) | **Wardrobe insights** (Closet → Insights, `src/app/insights.tsx`, logic in `src/core/insights.ts`): closet value, cost per wear (best and worst value; prices parsed from text like "199.00 AED", "1.299,00 €"; main currency only), pieces not worn in 90 days, colour mix bar, category mix, and a "Could go" list (long unworn and a near-copy of a worn piece, or hard to style). Wears only count when "Worn today" is tapped. |
+| `b10f4ce` | **"Should I buy this?"** Today → "Should I buy this?" opens the add flow in check mode (photo, library or tag scan). After review, "See what it goes with" (`src/app/consider.tsx`) shows a verdict, how many different outfits it makes, how many owned pieces it goes with, near-duplicates you own (% alike), and the top 3 outfits. "I bought it" saves it; "Not buying" deletes the draft. Logic in `src/core/consider.ts` (`similarity`, `considerPiece`), on the phone only. |
 | `d53c9bb` | **Outfit board and Story share** (`src/app/board.tsx`, layout in `src/core/board.ts`). From a saved look or a suggestion, "Share as a board" lays out the real photos on a 9:16 canvas (caption, date, piece names, 5 backgrounds; light tiles on black), exports a 1080×1920 PNG with react-native-svg `toDataURL` and opens the share sheet. No new native module, so it ships over the air. |
 | `8ccc770` | **Layered tops on try-on.** A **+** on the outermost top adds another top (up to 3). The order is picked by type (tank/sports → tee → shirt/blouse/polo → sweater/hoodie), so a shirt goes under a sweater. Each layer can be changed in place or removed; saved looks store `layers`. The prompts list tops from the body outwards, and edits say UNDER/OVER which piece. |
 | `bedb408` | **Measurements guide pop-ups** (`src/ui/measureGuide.tsx`, an SVG figure with the tape drawn plus one short line) and a **Your body** section (#4) in Settings with saved values and Edit. |
@@ -47,7 +48,7 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 Key files added for these: `src/core/wear.ts` (worn pieces, layers, diffs), `src/core/body.ts` (measurements), `src/app/measurements.tsx`, `src/ui/measureGuide.tsx`. On the backend: `editTryOnPrompt`, `bodyRule`, the multi-top `layeringRules` in `backend/src/prompts.js`, and the `/v1/tryon/edit` route in `backend/src/server.js`.
 
-Test counts: **159 app tests** and **31 server tests**, all passing. Typecheck and lint are clean.
+Test counts: **173 app tests** and **31 server tests**, all passing. Typecheck and lint are clean.
 
 **Not live-tested against Gemini yet** (unit tests only): `/v1/tryon/edit`, the measurements line, side-view head angle, and layered tops. The owner is testing on the phone.
 
@@ -72,7 +73,7 @@ The owner finds AI faces and some clothes and accessories poor ("I need somethin
 
 1. ~~**Outfit board and Story share.**~~ Done (see §3). Not yet checked on a real phone: image export of file photos via `toDataURL`. A Polyvore-style board of the real cut-outs, exported as a 9:16 image and shared. Most likely to drive sharing and growth.
 2. ~~**"Should I buy this?"**~~ Done (see §3); not yet tried on a phone. Scan or snap an item in a shop to see how many outfits it makes with the closet and which near-duplicates are already owned. Reuse `src/core/engine.ts` and the barcode lookup.
-3. **Wardrobe insights:** cost per wear, pieces unworn for 90 days, colour mix, a declutter list.
+3. ~~**Wardrobe insights:**~~ Done (see §3); not yet tried on a phone. cost per wear, pieces unworn for 90 days, colour mix, a declutter list.
 4. **"What's missing":** the 1–2 pieces that unlock the most new outfits, with shop links (possible affiliate income).
 5. **Trip packing list** (fewest pieces, most outfits for N days and occasions) and an **outfit calendar**.
 6. **Daily outfit notification** using real local weather (opt-in location).

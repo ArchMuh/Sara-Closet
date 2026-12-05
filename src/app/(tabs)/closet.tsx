@@ -102,6 +102,12 @@ export default function Closet() {
         <View style={{ flexDirection: 'row', gap: space.lg }} accessibilityRole="tablist">
           {sourceTab('mine', t('closet.mine'))}
           {sourceTab('sample', t('closet.sample'))}
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => router.push({ pathname: '/insights', params: { source } })} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Txt variant="label" style={{ textDecorationLine: 'underline' }}>
+              {t('insights.title')}
+            </Txt>
+          </Pressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingVertical: 4 }}>
           {(['all', ...CATEGORIES] as CatFilter[]).concat(needs ? ['needs'] : []).map((k) => (
