@@ -9,7 +9,7 @@ import { aiAnalyze, aiReady, aiStudioPhoto, detectedToGarment, type AiSettings, 
 import { cropToTemp, deleteItemFiles, fileExists, fileUri, importAiPhoto, importCutout, importOriginal, pruneItemFiles, renderDisplay, trimToSubject } from '../services/photos';
 import { analyzeGarmentPhoto } from '../services/recognition';
 import { SaraVision } from '../../modules/sara-vision';
-import { emptyGarment, getDraft, newItemId, setDraft, updateDraft, updateDraftGarment, type Draft } from './draft';
+import { emptyGarment, getDraft, newItemId, setDraft, takeConsiderIntent, updateDraft, updateDraftGarment, type Draft } from './draft';
 
 /** Details from a scanned tag or product, waiting for the photo the user is about to take (10 min). */
 let pending: { patch: Partial<Garment>; at: number } | null = null;
@@ -32,6 +32,7 @@ export async function startProductDraft(imageUri: string, patch: Partial<Garment
   setDraft({
     id,
     mode: 'new',
+    consider: takeConsiderIntent(),
     originalPath: orig.path,
     originalSize: { width: orig.width, height: orig.height },
     cutoutPath: null,
@@ -62,6 +63,7 @@ export async function startNewDraft(sourceUri: string, ai?: AiSettings): Promise
   const d: Draft = {
     id,
     mode: 'new',
+    consider: takeConsiderIntent(),
     originalPath: orig.path,
     originalSize: { width: orig.width, height: orig.height },
     cutoutPath: null,

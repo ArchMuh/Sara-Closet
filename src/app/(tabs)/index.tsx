@@ -56,6 +56,7 @@ export default function Today() {
             </Txt>
           </Pressable>
           <Button label={t('today.choosePhoto')} icon="image" onPress={choose} busy={busy} />
+          <Button label={t('consider.title')} icon="barcode" variant="outline" onPress={() => router.push({ pathname: '/add', params: { consider: '1' } })} />
           <Txt variant="body" muted>
             {t('today.hint')}
           </Txt>

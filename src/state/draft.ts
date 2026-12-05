@@ -35,6 +35,8 @@ export interface Draft {
   displayPath: string | null;
   suggestions: GarmentSuggestions | null;
   analyzing: boolean;
+  /** "Should I buy this?": a piece seen in a shop, checked against the closet before (maybe) saving. */
+  consider?: boolean;
   /** The editable record; saved as-is. */
   garment: Garment;
   /** The garment's photo set before this edit began (to clean up or restore). */
@@ -42,6 +44,17 @@ export interface Draft {
 }
 
 let draft: Draft | null = null;
+
+/** Set when the user starts "Should I buy this?"; the next new draft takes it (within 10 minutes). */
+let considerSince: number | null = null;
+export function setConsiderIntent(on: boolean) {
+  considerSince = on ? Date.now() : null;
+}
+export function takeConsiderIntent(): boolean {
+  const on = considerSince != null && Date.now() - considerSince < 10 * 60 * 1000;
+  considerSince = null;
+  return on;
+}
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 

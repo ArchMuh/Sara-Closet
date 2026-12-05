@@ -299,7 +299,14 @@ export default function Review() {
           ) : null}
 
           {error ? <Banner tone="error" text={error} /> : null}
-          <Button label={g.category ? t('review.save') : t('review.saveNoType')} variant="primary" onPress={save} busy={saving} />
+          {draft.consider ? (
+            <>
+              <Button label={t('consider.check')} variant="primary" icon="sparkle" onPress={() => router.push('/consider')} />
+              <Button label={t('consider.saveAnyway')} variant="text" onPress={save} busy={saving} />
+            </>
+          ) : (
+            <Button label={g.category ? t('review.save') : t('review.saveNoType')} variant="primary" onPress={save} busy={saving} />
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

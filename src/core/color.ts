@@ -205,6 +205,14 @@ export function analyzePixels(img: PixelImage): PixelAnalysis {
   };
 }
 
+/** Perceptual distance between two named colours (CIE76 ΔE); null when either is unknown. */
+export function colorDistance(a: string | null | undefined, b: string | null | undefined): number | null {
+  const ca = a ? COLOR_BY_ID[a] : undefined;
+  const cb = b ? COLOR_BY_ID[b] : undefined;
+  if (!ca || !cb) return null;
+  return deltaE(rgbToLab(hexToRgb(ca.hex)), rgbToLab(hexToRgb(cb.hex)));
+}
+
 export function isNeutral(colorId: string | null | undefined): boolean {
   if (!colorId) return true;
   return COLOR_BY_ID[colorId]?.neutral ?? true;
