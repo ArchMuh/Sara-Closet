@@ -2,6 +2,7 @@
  * Reads a small RGBA thumbnail of a photo, on-device, for colour/pattern/quality analysis.
  * Uses expo-image-manipulator to downscale + encode PNG, then decodes the PNG in JS (UPNG).
  */
+import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import UPNG from 'upng-js';
 
@@ -34,11 +35,19 @@ export function decodePng(bytes: Uint8Array): PixelImage {
   return { width: img.width, height: img.height, data: rgba };
 }
 
-export async function readPixels(uri: string, size = 64): Promise<PixelImage> {
-  const ctx = ImageManipulator.manipulate(uri);
+export async function readPixels(source: Parameters<typeof ImageManipulator.manipulate>[0], size = 64): Promise<PixelImage> {
+  const ctx = ImageManipulator.manipulate(source);
   const full = await ctx.renderAsync();
   ctx.resize(full.width >= full.height ? { width: size } : { height: size });
   const small = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.PNG, base64: true });
-  if (!small.base64) throw new Error('No pixel data');
-  return decodePng(base64ToBytes(small.base64));
+  try {
+    if (!small.base64) throw new Error('No pixel data');
+    return decodePng(base64ToBytes(small.base64));
+  } finally {
+    try {
+      new File(small.uri).delete();
+    } catch {
+      /* Thumbnail cache cleanup is best-effort. */
+    }
+  }
 }

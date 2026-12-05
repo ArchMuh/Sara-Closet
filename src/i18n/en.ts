@@ -398,6 +398,12 @@ export const en = {
   'outfits.savedOn': 'Saved {date}',
   'outfits.wornCount': 'Worn {n}×',
   'outfits.deleteConfirm': 'Delete this look? The pieces stay in your closet.',
+  'board.title': 'Outfit board',
+  'board.share': 'Share Story image',
+  'board.empty': 'This look has no available garment photos.',
+  'board.skipped': 'Some garment photos were unavailable ({n}).',
+  'board.unavailable': 'Story sharing is unavailable here. Open Sara Closet on your phone to share the image.',
+  'board.failed': 'Could not share the Story image. Try again.',
 
   // scan
   'scan.title': 'Barcode or tag',

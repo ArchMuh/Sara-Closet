@@ -10,6 +10,7 @@ import * as Sharing from 'expo-sharing';
 import type { Garment, PhotoRef } from '../core/types';
 import { listGarments, listOutfits, loadSettings, wipeAll } from './db';
 import { deleteAllPhotos, readBase64 } from './photos';
+import { STORY_FILE_PREFIX } from './story';
 
 async function photoField(ref: PhotoRef | null): Promise<{ path: string; base64: string | null } | null> {
   if (!ref || ref.kind !== 'file') return null;
@@ -57,7 +58,7 @@ export async function deleteAllData(): Promise<void> {
   deleteAllPhotos();
   try {
     for (const entry of Paths.cache.list()) {
-      if (entry instanceof File && entry.name.startsWith('sara-closet-export')) entry.delete();
+      if (entry instanceof File && (entry.name.startsWith('sara-closet-export') || entry.name.startsWith(STORY_FILE_PREFIX))) entry.delete();
     }
   } catch {
     /* cache cleanup is best-effort */

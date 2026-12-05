@@ -63,6 +63,7 @@ export default function LookDetail() {
             {look.wornDates.length ? ` · ${t('outfits.wornCount', { n: look.wornDates.length })}` : ''}
           </Txt>
           <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { outfit: look.id, source: look.source } })} />
+          <Button label={t('board.title')} icon="share" onPress={() => router.push({ pathname: '/outfit-board', params: { outfit: look.id } })} />
           {look.source === 'mine' ? (
             <Button
               label={t('style.wornToday')}
