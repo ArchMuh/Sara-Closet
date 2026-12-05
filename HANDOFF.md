@@ -37,7 +37,8 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 | Commit | Change |
 |---|---|
-| (latest) | **Occasion first, weather fit, and real local weather.** Style screen asks "What's the occasion?" and "What's the weather?" up front (filters keep coverage, heels, temperature). Every look (Style, Today, saved look) shows "Suits cool, mild weather · Good for work, date" (`src/core/fit.ts`, `FitLine`), and flags looks that don't match what was asked. **Local weather:** Settings → Local weather, pick a city (Open-Meteo geocoding; no key, no GPS, opt-in). Today shows the forecast line and builds looks for today's band (falls back to any weather if nothing fits); Style starts from today's weather. `src/services/weather.ts`, `src/state/weather.ts`. Open-Meteo is blocked from the cloud sandbox, so only parsers are unit-tested. **Daily notification not done:** needs `expo-notifications` (native) → a new EAS build, not OTA. |
+| (latest) | **Try-on AI switch: Gemini or FASHN** (Settings → AI photos → Try-on AI). FASHN (`tryon-max`, `backend/src/providers/fashn.js`) dresses the photo one piece per call: `POST /v1/tryon/fashn` {person, product, slot, label, over, under}; the app loops with progress (`dressingSteps` in `src/core/wear.ts`). "On me" starts from the user's full-body photo; "On a model" from a plain base model made once by Gemini (`POST /v1/tryon/base`) and cached in `settings.fashnBase`. Update uses FASHN for added/replaced pieces, Gemini for removals. Any FASHN failure falls back to Gemini with a note. **Needs `FASHN_API_KEY` on Vercel** (optional `FASHN_MODEL`). Not live-tested: api.fashn.ai is blocked from the cloud sandbox and there's no key yet; request shape from FASHN docs (model_name/inputs, model_image, product_image, prompt, return_base64, /v1/status/{id}). |
+| `0196627` | **Occasion first, weather fit, and real local weather.** Style screen asks "What's the occasion?" and "What's the weather?" up front (filters keep coverage, heels, temperature). Every look (Style, Today, saved look) shows "Suits cool, mild weather · Good for work, date" (`src/core/fit.ts`, `FitLine`), and flags looks that don't match what was asked. **Local weather:** Settings → Local weather, pick a city (Open-Meteo geocoding; no key, no GPS, opt-in). Today shows the forecast line and builds looks for today's band (falls back to any weather if nothing fits); Style starts from today's weather. `src/services/weather.ts`, `src/state/weather.ts`. Open-Meteo is blocked from the cloud sandbox, so only parsers are unit-tested. **Daily notification not done:** needs `expo-notifications` (native) → a new EAS build, not OTA. |
 | `b8d3d25` | **Wardrobe insights** (Closet → Insights, `src/app/insights.tsx`, logic in `src/core/insights.ts`): closet value, cost per wear (best and worst value; prices parsed from text like "199.00 AED", "1.299,00 €"; main currency only), pieces not worn in 90 days, colour mix bar, category mix, and a "Could go" list (long unworn and a near-copy of a worn piece, or hard to style). Wears only count when "Worn today" is tapped. |
 | `b10f4ce` | **"Should I buy this?"** Today → "Should I buy this?" opens the add flow in check mode (photo, library or tag scan). After review, "See what it goes with" (`src/app/consider.tsx`) shows a verdict, how many different outfits it makes, how many owned pieces it goes with, near-duplicates you own (% alike), and the top 3 outfits. "I bought it" saves it; "Not buying" deletes the draft. Logic in `src/core/consider.ts` (`similarity`, `considerPiece`), on the phone only. |
 | `d53c9bb` | **Outfit board and Story share** (`src/app/board.tsx`, layout in `src/core/board.ts`). From a saved look or a suggestion, "Share as a board" lays out the real photos on a 9:16 canvas (caption, date, piece names, 5 backgrounds; light tiles on black), exports a 1080×1920 PNG with react-native-svg `toDataURL` and opens the share sheet. No new native module, so it ships over the air. |
@@ -49,7 +50,7 @@ It sometimes fails with "GraphQL request failed", so retry up to 4 times. The ow
 
 Key files added for these: `src/core/wear.ts` (worn pieces, layers, diffs), `src/core/body.ts` (measurements), `src/app/measurements.tsx`, `src/ui/measureGuide.tsx`. On the backend: `editTryOnPrompt`, `bodyRule`, the multi-top `layeringRules` in `backend/src/prompts.js`, and the `/v1/tryon/edit` route in `backend/src/server.js`.
 
-Test counts: **186 app tests** and **31 server tests**, all passing. Typecheck and lint are clean.
+Test counts: **200 app tests** and **43 server tests**, all passing. Typecheck and lint are clean.
 
 **Not live-tested against Gemini yet** (unit tests only): `/v1/tryon/edit`, the measurements line, side-view head angle, and layered tops. The owner is testing on the phone.
 
@@ -62,7 +63,11 @@ The owner finds AI faces and some clothes and accessories poor ("I need somethin
 3. **Accessories:** composite the real cut-out (bag, watch, belt, jewellery) onto the photo at true size instead of letting AI redraw it.
 4. **Product shots:** use the on-device background removal plus a clean shadow and centring (or Photoroom's API) so the item is never redrawn. Keep the Gemini studio shot only for very bad photos.
 
-### Comparison status (task 1, not done)
+### Comparison status (task 1, done 2026-12-05)
+
+- Ran with FASHN-made model and products (hard items: text tee, sheer over sequins, 4 layers). Sheets in `docs/comparisons/`. FASHN slightly more faithful (layering, keeps the photo exactly), Gemini ~4× faster and close. Real-photo test (owner's own photo) still to do.
+
+### Earlier notes
 
 - The goal is a side-by-side on the same inputs: Gemini vs FASHN vs Vertex vs open models.
 - **Inputs used before for Gemini "On me":** `person.jpg`, plus the studio shirt and trousers. Gemini's result was `me-out3.jpg`. These were in a scratchpad that won't carry over, so recreate the inputs.

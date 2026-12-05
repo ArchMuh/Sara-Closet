@@ -162,6 +162,20 @@ export default function Settings() {
           <Txt variant="small" muted>
             {t('settings.aiNote')}
           </Txt>
+          {s.aiPhotos ? (
+            <View style={{ gap: space.xs }}>
+              <Txt variant="small" muted>
+                {t('settings.engine')}
+              </Txt>
+              <ChipRow>
+                <Chip label={t('settings.engine.gemini')} selected={s.tryOnEngine !== 'fashn'} onPress={() => app.updateSetting('tryOnEngine', 'gemini')} />
+                <Chip label={t('settings.engine.fashn')} selected={s.tryOnEngine === 'fashn'} onPress={() => app.updateSetting('tryOnEngine', 'fashn')} />
+              </ChipRow>
+              <Txt variant="small" muted>
+                {s.tryOnEngine === 'fashn' ? t('settings.engine.fashnNote') : t('settings.engine.geminiNote')}
+              </Txt>
+            </View>
+          ) : null}
           <Button label={t('plans.open')} icon="sparkle" onPress={() => router.push('/plans')} />
           {s.lookupEnabled || s.aiPhotos ? (
             <>

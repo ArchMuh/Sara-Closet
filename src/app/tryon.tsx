@@ -8,9 +8,9 @@ import { Alert, Pressable, ScrollView, View } from 'react-native';
 
 import { bodyShort, describeBody, hasBody } from '@/core/body';
 import type { Garment, Slot } from '@/core/types';
-import { MAX_ACCESSORIES, MAX_TOPS, addLayer, canRemove, changesSince, fromItems, hasChanges, layerNeighbours, layerRank, takeOff, toItems, wear, type WornPiece } from '@/core/wear';
+import { MAX_ACCESSORIES, MAX_TOPS, addLayer, canRemove, changesSince, dressingSteps, fromItems, hasChanges, layerNeighbours, layerRank, takeOff, toItems, wear, type WornPiece } from '@/core/wear';
 import { t, tk } from '@/i18n';
-import { aiReady, aiTryOn, aiTryOnEdit, type ModelPerson } from '@/services/ai';
+import { AiError, aiBaseModel, aiFashnStep, aiReady, aiTryOn, aiTryOnEdit, type ModelPerson } from '@/services/ai';
 import { deleteFile, fileExists, fileUri, importLookPhoto, importMePhoto } from '@/services/photos';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { pickPhotoFromLibrary, takePhotoWithCamera } from '@/state/pick';
@@ -50,6 +50,9 @@ export default function TryOn() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // FASHN progress ("Putting on the shirt (2 of 5)") and which AI made the photo on screen.
+  const [progress, setProgress] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [keptId, setKeptId] = useState<string | null>(null);
   const existing = saved?.modelPhoto && fileExists(saved.modelPhoto) ? fileUri(saved.modelPhoto) : null;
   const shown = result ?? existing;
@@ -114,15 +117,76 @@ export default function TryOn() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
   };
 
+  const fashnOn = app.settings.tryOnEngine === 'fashn';
+  const labelOf = (id: string | null) => {
+    const g = id ? byId(id) : undefined;
+    return g ? aiLabel(g) : null;
+  };
+
+  /** FASHN: start from a photo of the person and put the pieces on one at a time. */
+  const dressWithFashn = async (from: string | null, list: { slot: Slot; id: string; over: string | null; under: string | null }[]): Promise<string> => {
+    let cur = from;
+    if (!cur && person === 'me') {
+      const full = mePhotos[mePhotos.length - 1];
+      if (!full) throw new AiError(t('tryon.fashnNeedsBody'), 'failed');
+      cur = fileUri(full);
+    } else if (!cur) {
+      const p = person === 'me' ? 'woman' : person;
+      const key = `${p}|${bodyText}`;
+      const cached = app.settings.fashnBase;
+      if (cached && cached.key === key && fileExists(cached.path)) cur = fileUri(cached.path);
+      else {
+        setProgress(t('tryon.fashnBase'));
+        const rel = await importMePhoto(await aiBaseModel(app.settings, p, bodyText));
+        if (cached) deleteFile(cached.path);
+        await app.updateSetting('fashnBase', { key, path: rel });
+        cur = fileUri(rel);
+      }
+    }
+    const steps = list.filter((st) => byId(st.id));
+    for (const [i, st] of steps.entries()) {
+      const g = byId(st.id)!;
+      setProgress(t('tryon.fashnStep', { item: describeGarment(g), n: i + 1, total: steps.length }));
+      cur = await aiFashnStep(app.settings, cur, { slot: st.slot, label: aiLabel(g), photo: g.photo, over: labelOf(st.over), under: labelOf(st.under) });
+    }
+    return cur;
+  };
+
+  /** FASHN first when chosen; if it fails for a reason Gemini can get past, Gemini makes the photo and says so. */
+  const withFallback = async (viaFashn: () => Promise<string>, viaGemini: () => Promise<string>) => {
+    setNotice(null);
+    if (fashnOn) {
+      try {
+        const uri = await viaFashn();
+        setNotice(t('tryon.madeWith', { engine: 'FASHN' }));
+        return uri;
+      } catch (e) {
+        const kind = (e as AiError).kind;
+        if (kind === 'credits' || kind === 'locked' || (e as Error).message === t('tryon.fashnNeedsBody')) throw e;
+        setProgress(null);
+        const uri = await viaGemini();
+        setNotice(t('tryon.fashnFallback', { reason: ((e as Error).message || 'error').replace(/^FASHN:\s*/, '').slice(0, 120) }));
+        return uri;
+      }
+    }
+    return viaGemini();
+  };
+
   const generate = async () => {
     setBusy(true);
     setError(null);
     try {
-      done(await aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos }, bodyText));
+      done(
+        await withFallback(
+          () => dressWithFashn(null, dressingSteps(worn)),
+          () => aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos }, bodyText),
+        ),
+      );
     } catch (e) {
       setError((e as Error).message || 'error');
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -145,11 +209,20 @@ export default function TryOn() {
         }),
       ];
       const removes = changes.remove.map((r) => ({ slot: r.slot, label: label(r.id) }));
-      done(await aiTryOnEdit(app.settings, shown, list, removes, person === 'me' ? meFace : null));
+      const gemini = () => aiTryOnEdit(app.settings, shown, list, removes, person === 'me' ? meFace : null);
+      // FASHN can put pieces on but not take them off, so removals always go to Gemini.
+      if (fashnOn && !removes.length) {
+        const ids = new Set([...changes.replace.map((r) => r.to), ...changes.add.map((a) => a.id)]);
+        done(await withFallback(() => dressWithFashn(shown, dressingSteps(worn).filter((st) => ids.has(st.id))), gemini));
+      } else {
+        setNotice(null);
+        done(await gemini());
+      }
     } catch (e) {
       setError((e as Error).message || 'error');
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -190,7 +263,7 @@ export default function TryOn() {
           {busy ? (
             <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: 0, justifyContent: 'center', alignItems: 'center', padding: space.md, backgroundColor: shown ? 'rgba(0,0,0,0.45)' : undefined }}>
               {/* A solid card so the text reads on any photo, light or dark. */}
-              <Loading label={t('tryon.working')} style={{ backgroundColor: c.bg, borderWidth: 1, borderColor: c.text }} />
+              <Loading label={progress ?? t('tryon.working')} style={{ backgroundColor: c.bg, borderWidth: 1, borderColor: c.text }} />
             </View>
           ) : null}
           {!shown && !busy ? (
@@ -290,6 +363,11 @@ export default function TryOn() {
                 </Txt>
                 <Txt variant="labelStrong">{t('tryon.change')}</Txt>
               </Pressable>
+              {notice && shown && !busy ? (
+                <Txt variant="small" muted>
+                  {notice}
+                </Txt>
+              ) : null}
               {error ? <Banner tone="error" text={t('tryon.failed', { reason: error })} /> : null}
               {canUpdate ? <Button label={t('tryon.update')} variant="primary" icon="sparkle" onPress={update} busy={busy} disabled={needsMe} /> : null}
               <Button

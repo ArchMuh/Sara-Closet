@@ -152,3 +152,30 @@ export function changesSince(rendered: WornPiece[], now: WornPiece[]): WearChang
 export function hasChanges(c: WearChanges): boolean {
   return c.replace.length + c.add.length + c.remove.length > 0;
 }
+
+export interface DressStep {
+  slot: Slot;
+  id: string;
+  /** The piece already on that this one goes over (layers), if any. */
+  over: string | null;
+  /** The piece that will later go over this one, if any. */
+  under: string | null;
+}
+
+/**
+ * Order to put a look on one piece at a time (FASHN dresses a photo piece by piece): the innermost top
+ * (or the dress) first, then outer tops, the bottom, the coat, shoes, and accessories last. Each step
+ * knows which piece it goes over or under, so layers end up in the right order.
+ */
+export function dressingSteps(list: WornPiece[]): DressStep[] {
+  const tops = list.filter((p) => p.slot === 'top');
+  const of = (s: Slot) => list.filter((p) => p.slot === s);
+  const upper = [...of('dress'), ...tops, ...of('outerwear')];
+  const steps: DressStep[] = upper.map((p, i) => ({ slot: p.slot, id: p.id, over: i > 0 ? upper[i - 1].id : null, under: upper[i + 1]?.id ?? null }));
+  // The bottom goes on after the tops so a tucked top stays tucked; shoes and accessories last.
+  const bottomAt = Math.max(0, steps.findIndex((s) => s.slot === 'outerwear'));
+  const bottoms = of('bottom').map((p) => ({ slot: p.slot, id: p.id, over: null, under: null }));
+  steps.splice(steps.some((s) => s.slot === 'outerwear') ? bottomAt : steps.length, 0, ...bottoms);
+  for (const p of [...of('shoes'), ...of('accessory')]) steps.push({ slot: p.slot, id: p.id, over: null, under: null });
+  return steps;
+}

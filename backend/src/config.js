@@ -3,6 +3,7 @@ const { upcItemDb } = require('./providers/upcitemdb.js');
 const { retailerFeed } = require('./providers/feed.js');
 const { googleCse } = require('./providers/search.js');
 const { gemini } = require('./providers/gemini.js');
+const { fashn } = require('./providers/fashn.js');
 
 /** Builds the server's dependencies from environment variables (shared by Node and Vercel entry points). */
 function depsFromEnv(env = process.env) {
@@ -11,6 +12,7 @@ function depsFromEnv(env = process.env) {
     feed: retailerFeed({ file: env.RETAILER_FEED_FILE || null }),
     search: googleCse({ key: env.GOOGLE_CSE_KEY || null, cx: env.GOOGLE_CSE_ID || null }),
     image: gemini({ key: env.GEMINI_API_KEY || null, model: env.GEMINI_IMAGE_MODEL || undefined, textModel: env.GEMINI_TEXT_MODEL || undefined, identityModel: env.GEMINI_IDENTITY_MODEL || undefined }),
+    tryon: fashn({ key: env.FASHN_API_KEY || null, model: env.FASHN_MODEL || undefined }),
     accessCode: env.SARA_ACCESS_CODE || null,
     rateLimitPerMin: Number(env.RATE_LIMIT_PER_MIN || 30),
     imageRateLimitPerMin: Number(env.IMAGE_RATE_LIMIT_PER_MIN || 8),

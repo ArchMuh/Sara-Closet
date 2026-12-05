@@ -44,6 +44,10 @@ export interface Settings {
   body: BodyProfile;
   /** The measurements screen was offered once (first launch). */
   bodyAsked: boolean;
+  /** Which AI dresses the try-on photos: Gemini (one image, fast) or FASHN (piece by piece, most faithful). */
+  tryOnEngine: 'gemini' | 'fashn';
+  /** FASHN "On a model": the plain base model photo, kept and reused so every look shows the same model. */
+  fashnBase: { key: string; path: string } | null;
   /** Opt-in: the city used for today's weather (Open-Meteo). null = no weather is fetched. */
   weatherPlace: WeatherPlace | null;
   /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
@@ -63,6 +67,8 @@ export const DEFAULT_SETTINGS: Settings = {
   body: EMPTY_BODY,
   bodyAsked: false,
   weatherPlace: null,
+  tryOnEngine: 'gemini',
+  fashnBase: null,
   wallet: EMPTY_WALLET,
 };
 

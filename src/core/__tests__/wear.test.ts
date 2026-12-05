@@ -1,4 +1,4 @@
-import { addLayer, canRemove, layerNeighbours, layerRank, MAX_TOPS, changesSince, fromItems, hasChanges, MAX_ACCESSORIES, takeOff, toItems, wear } from '../wear';
+import { addLayer, dressingSteps, canRemove, layerNeighbours, layerRank, MAX_TOPS, changesSince, fromItems, hasChanges, MAX_ACCESSORIES, takeOff, toItems, wear } from '../wear';
 
 const base = fromItems({ top: 'shirt', bottom: 'trousers', shoes: 'loafers' });
 
@@ -82,5 +82,22 @@ describe('layered tops', () => {
     expect(toItems(list)).toEqual({ items: { top: 'shirt' }, extras: [], layers: ['sweater'] });
     expect(fromItems({ top: 'shirt' }, [], ['sweater']).map((p) => p.id)).toEqual(['shirt', 'sweater']);
     expect(changesSince(fromItems({ top: 'sweater' }), list).add).toEqual([{ slot: 'top', id: 'shirt' }]);
+  });
+});
+
+
+describe('dressingSteps', () => {
+  it('dresses innermost first, bottom before the coat, accessories last, with layer neighbours', () => {
+    const list = fromItems({ outerwear: 'jacket', top: 'tee', bottom: 'trousers', shoes: 'boots', accessory: 'bag' }, ['belt'], ['shirt', 'cardigan']);
+    const steps = dressingSteps(list);
+    expect(steps.map((s) => s.id)).toEqual(['tee', 'shirt', 'cardigan', 'trousers', 'jacket', 'boots', 'bag', 'belt']);
+    expect(steps.find((s) => s.id === 'shirt')).toMatchObject({ over: 'tee', under: 'cardigan' });
+    expect(steps.find((s) => s.id === 'jacket')).toMatchObject({ over: 'cardigan', under: null });
+    expect(steps.find((s) => s.id === 'tee')).toMatchObject({ over: null, under: 'shirt' });
+  });
+  it('handles a dress with a jacket', () => {
+    const steps = dressingSteps(fromItems({ dress: 'dress', outerwear: 'blazer', shoes: 'heels' }));
+    expect(steps.map((s) => s.id)).toEqual(['dress', 'blazer', 'heels']);
+    expect(steps[1].over).toBe('dress');
   });
 });

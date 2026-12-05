@@ -199,6 +199,29 @@ export async function aiTryOnEdit(
   return saveTemp(out, 'ai-tryon');
 }
 
+/**
+ * FASHN: puts ONE piece on the person in `personUri` (keeps the person, pose and background). The app
+ * dresses a look by calling this once per piece. `over` / `under` name the layers it goes over or under.
+ */
+export async function aiFashnStep(
+  s: AiSettings,
+  personUri: string,
+  piece: { slot: Slot; label: string; photo: PhotoRef | null | undefined; over?: string | null; under?: string | null },
+): Promise<string> {
+  const uri = photoUri(piece.photo);
+  if (!uri) throw new AiError(`No photo for ${piece.label}`, 'failed');
+  const person = await encode(personUri, 1536);
+  const product = await encode(uri, 1024);
+  const out = await post(s, '/v1/tryon/fashn', { person, product, slot: piece.slot, label: piece.label, over: piece.over ?? undefined, under: piece.under ?? undefined });
+  return saveTemp(out, 'ai-fashn');
+}
+
+/** A plain base model (simple basics, neutral pose) for FASHN "On a model"; made once and reused. */
+export async function aiBaseModel(s: AiSettings, person: 'woman' | 'man' | 'neutral', bodyText = ''): Promise<string> {
+  const out = await post(s, '/v1/tryon/base', { person, ...(bodyText ? { body: bodyText.slice(0, 260) } : {}) });
+  return saveTemp(out, 'ai-base');
+}
+
 /** Finds and tags every piece in a photo (cheap text model; a fraction of a cent per photo). */
 export async function aiAnalyze(s: AiSettings, uri: string): Promise<DetectedItem[]> {
   const image = await encode(uri, 1024);

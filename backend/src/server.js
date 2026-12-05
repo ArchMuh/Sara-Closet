@@ -2,7 +2,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { sanitizeQuery } = require('./validate.js');
-const { studioPrompt, tryOnPrompt, selfTryOnPrompt, editTryOnPrompt, analyzeRequest, stylistRequest, SLOT_WORDS } = require('./prompts.js');
+const { studioPrompt, tryOnPrompt, selfTryOnPrompt, editTryOnPrompt, analyzeRequest, stylistRequest, fashnStepPrompt, baseModelPrompt, SLOT_WORDS } = require('./prompts.js');
 
 const MAX_BODY = 4 * 1024;
 /** Images arrive downscaled (≈1024 px JPEG); Vercel caps request bodies at 4.5 MB. */
@@ -76,6 +76,7 @@ function createLookupHandler({
   feed,
   search,
   image = null,
+  tryon = null,
   accessCode = null,
   rateLimitPerMin = 30,
   imageRateLimitPerMin = 8,
@@ -96,6 +97,8 @@ function createLookupHandler({
   const limited = limiter(rateLimitPerMin);
   const imageLimited = limiter(imageRateLimitPerMin);
   const analyzeLimited = limiter(imageRateLimitPerMin * 4);
+  // A FASHN look is several steps (one per piece), so it gets more room than one Gemini image.
+  const fashnLimited = limiter(imageRateLimitPerMin * 3);
   const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || 'unknown';
 
   /** Shared checks for the paid image routes. Returns the parsed body, or null after replying. */
@@ -143,6 +146,7 @@ function createLookupHandler({
             feed: feed && feed.configured ? 'ok' : 'notConfigured',
             search: search && search.configured ? 'ok' : 'notConfigured',
             image: image && image.configured ? 'ok' : 'notConfigured',
+            fashn: tryon && tryon.configured ? 'ok' : 'notConfigured',
           },
           accessCodeRequired: !!accessCode,
         });
@@ -218,6 +222,32 @@ function createLookupHandler({
         if (!changes.length && !removes.length) return send(res, 400, { error: 'nothing to change' });
         const images = [base, ...(face ? [face] : []), ...changes.map((c) => c.image)];
         return generate(res, 'tryon', { prompt: editTryOnPrompt({ changes, removes, hasFace: !!face }), images, aspectRatio: '2:3', keepIdentity: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/tryon/fashn') {
+        // One FASHN step: put ONE piece on the person in the photo (the app dresses a look piece by piece).
+        if (!tryon || !tryon.configured) return send(res, 503, { error: 'FASHN is not set up on this server (FASHN_API_KEY is missing)' });
+        const body = await imageRequest(req, res, fashnLimited);
+        if (!body) return undefined;
+        const person = imageInput(body.person);
+        const product = imageInput(body.product);
+        if (!person || !product) return send(res, 400, { error: 'a person photo and a product photo are required' });
+        const slot = SLOT_WORDS[body.slot] ? body.slot : 'accessory';
+        const prompt = fashnStepPrompt({ slot, label: body.label, under: typeof body.under === 'string' ? body.under : null, over: typeof body.over === 'string' ? body.over : null });
+        try {
+          const out = await tryon.tryOn({ person, product, prompt });
+          log({ event: 'fashn', ok: true });
+          return send(res, 200, { image: out });
+        } catch (e) {
+          log({ event: 'fashn', ok: false, message: e.message });
+          return send(res, e.status || 502, { error: e.message });
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/tryon/base') {
+        // A plain base model for FASHN "On a model"; the app keeps it and reuses it for every look.
+        const body = await imageRequest(req, res);
+        if (!body) return undefined;
+        const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
+        return generate(res, 'tryonBase', { prompt: baseModelPrompt({ person, body: body.body }), images: [], aspectRatio: '2:3', keepIdentity: true });
       }
       if (req.method === 'POST' && url.pathname === '/v1/tryon') {
         const body = await imageRequest(req, res);

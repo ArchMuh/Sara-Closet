@@ -262,3 +262,37 @@ function editTryOnPrompt({ changes = [], removes = [], hasFace = false }) {
 }
 
 module.exports.editTryOnPrompt = editTryOnPrompt;
+
+/**
+ * FASHN step: a short note on how to wear the ONE piece being added (FASHN sees the person and the product
+ * photo; this only adds what it can't know: what it goes under or over, and how it's worn).
+ */
+function fashnStepPrompt({ slot, label, under = null, over = null } = {}) {
+  const what = clean(label) || SLOT_WORDS[slot] || 'item';
+  const parts = [`Put on the ${what}.`];
+  if (over) parts.push(`Wear it over the ${clean(over)}, which must stay visible at the neckline and front edges.`);
+  if (under) parts.push(`It goes under the ${clean(under)}.`);
+  if (slot === 'outerwear') parts.push('Wear it open over the clothes already on, arms in the sleeves.');
+  if (slot === 'top' && over) parts.push('Wear it open or unbuttoned so the layer underneath shows.');
+  if (slot === 'shoes') parts.push('On the feet; keep the trousers or skirt as they are.');
+  if (slot === 'accessory') parts.push('Wear or carry it naturally (bag on the shoulder or in the hand, belt at the waist, hat on the head, jewellery and eyewear worn).');
+  parts.push('Keep everything else exactly as it is: the same person, face, body, pose, background and the other clothes. Reproduce the item exactly: colour, pattern, print, text and hardware.');
+  return parts.join(' ');
+}
+
+/**
+ * Base photo for FASHN "On a model": one plain, realistic model in simple fitted basics, so FASHN can then
+ * dress them piece by piece. Kept by the app and reused, so every look shows the same model.
+ */
+function baseModelPrompt({ person = 'woman', body = '' } = {}) {
+  const who = person === 'man' ? 'a man' : person === 'neutral' ? 'a person with an androgynous look' : 'a woman';
+  return [
+    `A realistic full-length, head-to-toe studio photo of ${who} in their late twenties, standing straight and facing the camera, arms relaxed slightly away from the body, feet hip-width apart.`,
+    bodyRule(body, 'They') || 'An everyday, natural build (not an idealised fashion figure).',
+    'Wearing plain, close-fitting basics only: a simple white fitted tank top or t-shirt, plain light-grey leggings or slim trousers, and plain white sneakers. No accessories, no jewellery, hair away from the shoulders.',
+    'Plain light-grey seamless background, soft even lighting, natural skin texture, sharp focus, the whole body including the feet in frame, photorealistic. No text, no watermark.',
+  ].join(' ');
+}
+
+module.exports.fashnStepPrompt = fashnStepPrompt;
+module.exports.baseModelPrompt = baseModelPrompt;
