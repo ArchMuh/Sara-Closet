@@ -1,0 +1,74 @@
+import { isShopUrl, parseProductPage, referenceFromUrl, sameModel, shopLink } from '../productPage';
+
+// Synthetic pages shaped like schema.org product markup; not copies of a real shop page.
+const LD_PAGE = `<!DOCTYPE html><html><head>
+<meta property="og:title" content="Fallback title | ZARA United Arab Emirates">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[]}</script>
+<script type="application/ld+json">[{"@context":"https://schema.org/","@type":"Product","name":"WIDE-LEG TWILL TROUSERS","brand":{"@type":"Brand","name":"ZARA"},
+"description":"High-waist trousers. Composition: 100% cotton.","color":"Burgundy","sku":"404467385","mpn":"07844577681",
+"image":["https://static.zara.net/assets/public/abc/07844577681-e1.jpg?w=750","https://static.zara.net/assets/public/abc/07844577681-e2.jpg"],
+"offers":{"@type":"Offer","price":"249.00","priceCurrency":"AED","availability":"https://schema.org/InStock"}}]</script>
+</head><body></body></html>`;
+
+const OG_PAGE = `<html><head>
+<meta property="og:title" content="Linen shirt &amp; belt - Stradivarius">
+<meta content="http://static.e-stradivarius.net/img/1.jpg" property="og:image">
+<meta property="og:description" content="Shirt made of 55% linen, 45% cotton.">
+<meta property="product:price:amount" content="119.90"><meta property="product:price:currency" content="AED">
+</head></html>`;
+
+describe('shopLink', () => {
+  it('accepts links to Inditex shop sites from a QR code', () => {
+    expect(shopLink('https://www.zara.com/ae/en/wide-leg-trousers-p07844577.html?v1=404467385')).toMatchObject({ brand: 'Zara', site: 'zara.com' });
+    expect(shopLink('http://zara.com/qr/07844577681056')).toMatchObject({ url: 'https://zara.com/qr/07844577681056' });
+    expect(shopLink('www.bershka.com/ae/p123.html')).toMatchObject({ brand: 'Bershka' });
+  });
+  it('rejects other sites, look-alikes and non-links', () => {
+    expect(shopLink('https://zara.com.evil.example/p')).toBeNull();
+    expect(shopLink('https://notzara.com/p')).toBeNull();
+    expect(shopLink('WIFI:S:shop;T:WPA;P:x;;')).toBeNull();
+    expect(shopLink('')).toBeNull();
+    expect(isShopUrl('https://static.zara.net/x.jpg')).toBe(false);
+    expect(isShopUrl('https://www.zara.com/ae/en/x-p07844577.html')).toBe(true);
+  });
+});
+
+describe('article numbers', () => {
+  it('reads model/quality from Inditex product links and compares with the tag', () => {
+    expect(referenceFromUrl('https://www.zara.com/ae/en/wide-leg-trousers-p07844577.html?v1=1')).toBe('7844/577');
+    expect(referenceFromUrl('https://www.zara.com/ae/en/man-l534.html')).toBeNull();
+    expect(sameModel('7844/577', '7844/577/681')).toBe(true);
+    expect(sameModel('7844/578', '7844/577/681')).toBe(false);
+    expect(sameModel(null, '7844/577/681')).toBe(false);
+  });
+});
+
+describe('parseProductPage', () => {
+  it('reads schema.org Product data', () => {
+    const c = parseProductPage(LD_PAGE, 'https://www.zara.com/ae/en/wide-leg-trousers-p07844577.html?v1=404467385')!;
+    expect(c).toMatchObject({
+      title: 'WIDE-LEG TWILL TROUSERS',
+      brand: 'Zara',
+      styleCode: '7844/577',
+      color: 'Burgundy',
+      material: '100% cotton',
+      price: '249.00 AED',
+      image: 'https://static.zara.net/assets/public/abc/07844577681-e1.jpg?w=750',
+      source: 'zara.com',
+      size: null,
+    });
+  });
+  it('falls back to Open Graph and product meta tags', () => {
+    const c = parseProductPage(OG_PAGE, 'https://www.stradivarius.com/ae/linen-shirt-l02345678')!;
+    expect(c).toMatchObject({ title: 'Linen shirt & belt', brand: 'Stradivarius', price: '119.90 AED', image: 'https://static.e-stradivarius.net/img/1.jpg', material: '55% linen' });
+  });
+  it('returns null for a page without product data (e.g. a bot check)', () => {
+    expect(parseProductPage('<html><head><title>Access denied</title></head></html>', 'https://www.zara.com/ae/en/x-p07844577.html')).toBeNull();
+    expect(parseProductPage('<script type="application/ld+json">{broken</script>', 'https://www.zara.com/')).toBeNull();
+  });
+  it('handles @graph and product groups', () => {
+    const html = `<script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":"ProductGroup","name":"Knit top","image":"//cdn.example/top.jpg","hasVariant":[{"@type":"Product","offers":{"price":59}}]}]}</script>`;
+    const c = parseProductPage(html, 'https://www.oysho.com/ae/knit-top-p01234567.html')!;
+    expect(c).toMatchObject({ title: 'Knit top', image: 'https://cdn.example/top.jpg', brand: 'Oysho', styleCode: '1234/567' });
+  });
+});

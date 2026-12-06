@@ -10,10 +10,12 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import { SaraVision } from '../../../modules/sara-vision';
 import type { ClassifiedCandidate, ProductCandidate } from '@/core/match';
 import type { Garment } from '@/core/types';
+import { sameModel, shopLink } from '@/core/productPage';
 import { brandDomain, brandSearchQuery, INDITEX_BRANDS, parseGtin, parseInditexCode, parseTagText } from '@/core/tag';
 import { COLORS } from '@/core/taxonomy';
 import { t, tk } from '@/i18n';
 import { lookupProduct, type LookupState } from '@/services/lookup';
+import { readProductPage, type PageRead } from '@/services/productPage';
 import { recognitionCapabilities } from '@/services/recognition';
 import { setPendingDetails, startProductDraft } from '@/state/addflow';
 import { useApp } from '@/state/app';
@@ -57,16 +59,39 @@ export default function Scan() {
   const caps = recognitionCapabilities();
   const [perm, request] = useCameraPermissions();
   const [mode, setMode] = useState<Mode>('barcode');
-  const [form, setForm] = useState<Form>({ barcode: '', brand: draft?.garment.brand ?? '', brandFromOcr: false, styleCode: draft?.garment.productCode ?? '', color: '', size: draft?.garment.size ?? '', price: '' });
+  const [form, setForm] = useState<Form>({
+    barcode: '',
+    brand: draft?.garment.brand ?? '',
+    brandFromOcr: false,
+    styleCode: draft?.garment.productCode ?? '',
+    color: '',
+    size: draft?.garment.size ?? '',
+    price: '',
+  });
   const [reading, setReading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [state, setState] = useState<LookupState | null>(null);
   const [searching, setSearching] = useState(false);
   const [picked, setPicked] = useState<ClassifiedCandidate | null>(null);
-  const [imports, setImports] = useState<Record<ImportKey, boolean>>({ brand: true, styleCode: true, color: false, size: false, material: true, link: true });
+  const [imports, setImports] = useState<Record<ImportKey, boolean>>({
+    brand: true,
+    styleCode: true,
+    color: false,
+    size: false,
+    material: true,
+    link: true,
+  });
   const cam = useRef<CameraView>(null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const lastScan = useRef('');
+  // The product page a tag's QR code opens (read from the phone), and the candidate made from it.
+  const [page, setPage] = useState<{
+    url: string;
+    site: string;
+    brand: string;
+    read: PageRead | null;
+  } | null>(null);
+  const pageCandidate = useRef<ProductCandidate | null>(null);
 
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const gtin = form.barcode ? parseGtin(form.barcode, form.symbology) : null;
@@ -75,16 +100,50 @@ export default function Scan() {
   const inditex = form.barcode ? parseInditexCode(form.barcode) : null;
   const storeSpecific = (gtin && gtin.ok && gtin.info.storeSpecific) || !!inditex;
 
+  const readPage = async (link: { url: string; site: string; brand: string }) => {
+    setPage({ ...link, read: null });
+    setForm((f) => ({
+      ...f,
+      brand: f.brand || link.brand,
+      brandFromOcr: false,
+    }));
+    const read = await readProductPage(link.url, link.brand);
+    setPage({ ...link, read });
+    if (read.kind === 'ok') {
+      pageCandidate.current = read.candidate;
+      setPicked(pageMatch(read.candidate));
+    }
+    setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 150);
+  };
+
   const onScanned = (r: BarcodeScanningResult) => {
     if (!r.data || r.data === lastScan.current) return;
     lastScan.current = r.data;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    // QR code: a link to the product on the shop's own site. Stay on the camera so the barcode can be scanned too.
+    if (r.type === 'qr' || /^(https?:\/\/|www\.)/i.test(r.data)) {
+      const link = shopLink(r.data);
+      if (link) {
+        setOcrError(null);
+        readPage(link);
+        // Barcode already read: both codes are in, so close the camera.
+        if (inditex || (gtin && gtin.ok)) setMode('type');
+      } else setOcrError(t('scan.qrNotShop'));
+      return;
+    }
     const ind = parseInditexCode(r.data);
     if (ind) {
-      const next = { ...form, barcode: r.data, symbology: r.type, styleCode: ind.reference, size: form.size || ind.size || '' };
+      const next = {
+        ...form,
+        barcode: r.data,
+        symbology: r.type,
+        styleCode: ind.reference,
+        size: form.size || ind.size || '',
+      };
       setForm(next);
       setOcrError(null);
-      setMode('type');
+      // Keep the camera open for the QR code until the product page has been read.
+      if (page) setMode('type');
       // Still try every barcode database: shop codes are rarely listed, but it costs nothing to ask.
       lookup(next);
       return;
@@ -159,7 +218,8 @@ export default function Scan() {
   const lookup = async (f: Form = form) => {
     const code = f.barcode ? parseGtin(f.barcode, f.symbology) : null;
     setSearching(true);
-    setPicked(null);
+    // A product read from the tag's own QR link stays chosen; anything else is cleared.
+    setPicked((p) => (p && pageCandidate.current && p.candidate.url === pageCandidate.current.url ? p : null));
     setState(null);
     const res = await lookupProduct(app.settings, {
       gtin: code && code.ok ? code.info.lookupCode : null,
@@ -173,7 +233,7 @@ export default function Scan() {
     // One exact barcode match: pick it, so adding it is a single tap. Possible matches are left for the user.
     if (res.kind === 'done') {
       const exact = res.result.results.filter((x) => x.level === 'exact');
-      if (exact.length === 1) setPicked(exact[0]);
+      if (exact.length === 1) setPicked((p) => p ?? exact[0]);
     }
     setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 150);
   };
@@ -207,6 +267,17 @@ export default function Scan() {
     updateDraftGarment(patch);
     router.back();
   };
+
+  /** The shop page's product as a match: exact when its article number is the tag's. Size comes from the tag. */
+  function pageMatch(cand: ProductCandidate, f: Form = form): ClassifiedCandidate {
+    const same = sameModel(cand.styleCode, f.styleCode);
+    return {
+      candidate: { ...cand, size: f.size || null },
+      level: same ? 'exact' : 'possible',
+      matchedOn: same ? ['styleCode'] : [],
+      conflicts: [],
+    };
+  }
 
   /** What a new piece gets from the tag the user scanned and, if chosen, the product found online. */
   const productPatch = (p: ProductCandidate | null): Partial<Garment> => {
@@ -266,9 +337,70 @@ export default function Scan() {
       <Txt variant={mode === m ? 'labelStrong' : 'label'} muted={mode !== m}>
         {label}
       </Txt>
-      <View style={{ height: 1, backgroundColor: mode === m ? c.text : 'transparent' }} />
+      <View
+        style={{
+          height: 1,
+          backgroundColor: mode === m ? c.text : 'transparent',
+        }}
+      />
     </Pressable>
   );
+
+  const pageShown = page?.read?.kind === 'ok' ? pageMatch(page.read.candidate) : null;
+  // The page's card is rebuilt each render (its level follows the tag's article number), so match it by link.
+  const chosen = picked && pageShown && picked.candidate.url === pageShown.candidate.url ? pageShown : picked;
+  const anyResults = !!pageShown || (state?.kind === 'done' && state.result.results.length > 0);
+  const pageProblem = (r: PageRead, site: string) =>
+    r.kind === 'blocked' ? t('scan.page.blocked', { site, status: r.status }) : r.kind === 'offline' ? t('scan.page.offline') : r.kind === 'error' ? t('scan.page.error', { reason: r.reason }) : t('scan.page.noData');
+
+  const card = (r: ClassifiedCandidate, key: number | string) => {
+    const sel = !!picked && (picked === r || (!!r.candidate.url && picked.candidate.url === r.candidate.url && picked.candidate.source === r.candidate.source));
+    return (
+      <Pressable
+        key={key}
+        onPress={() => setPicked(sel ? null : r)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: sel }}
+        style={{
+          borderWidth: 1,
+          borderColor: sel ? c.text : c.hairline,
+          padding: space.md,
+          gap: 6,
+        }}
+      >
+        <View style={{ flexDirection: 'row', gap: space.md }}>
+          {solo ? (
+            <View style={{ width: 84, aspectRatio: 2 / 3, backgroundColor: '#FFF' }}>
+              {r.candidate.image ? <Image source={{ uri: r.candidate.image }} style={{ flex: 1 }} contentFit="contain" transition={150} accessibilityLabel={r.candidate.title} /> : null}
+            </View>
+          ) : null}
+          <View style={{ flex: 1, gap: 6 }}>
+            <Txt variant="labelStrong" color={r.level === 'exact' ? c.text : c.accent}>
+              {levelLabel(r.level)}
+            </Txt>
+            <Txt variant="body">{r.candidate.title}</Txt>
+            {r.candidate.price ? <Txt variant="labelStrong">{r.candidate.price}</Txt> : null}
+          </View>
+        </View>
+        <Txt variant="small" muted>
+          {[r.candidate.brand, r.candidate.styleCode, r.candidate.color, r.candidate.size].filter(Boolean).join(' · ')}
+        </Txt>
+        {r.conflicts.length ? (
+          <Txt variant="small" color={c.accent}>
+            {t('scan.conflicts', {
+              list: r.conflicts.map((x) => t(x === 'color' ? 'scan.colour' : x === 'size' ? 'scan.size' : 'scan.brand')).join(', '),
+            })}
+          </Txt>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Txt variant="small" muted style={{ flex: 1 }}>
+            {t('scan.source', { source: r.candidate.source })}
+          </Txt>
+          {r.candidate.url ? <Button label={t('scan.openSource')} variant="text" onPress={() => WebBrowser.openBrowserAsync(r.candidate.url!)} /> : null}
+        </View>
+      </Pressable>
+    );
+  };
 
   const needsCamera = mode === 'barcode' || mode === 'tag';
   const levelLabel = (l: string) => (l === 'exact' ? t('scan.exact') : l === 'possible' ? t('scan.possible') : t('scan.notFound'));
@@ -276,13 +408,28 @@ export default function Scan() {
   return (
     <Screen edges={['top', 'bottom']}>
       <Header title={solo ? t('scan.soloTitle') : t('scan.title')} onBack={() => router.back()} backIcon="close" />
-      <View style={{ flexDirection: 'row', gap: space.lg, paddingHorizontal: space.md }} accessibilityRole="tablist">
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: space.lg,
+          paddingHorizontal: space.md,
+        }}
+        accessibilityRole="tablist"
+      >
         {modeTab('barcode', t('scan.modeBarcode'))}
         {modeTab('tag', t('scan.modeTag'))}
         {modeTab('type', t('scan.modeType'))}
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scroller} contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scroller}
+          contentContainerStyle={{
+            padding: space.md,
+            gap: space.md,
+            paddingBottom: space.xxl,
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
           {needsCamera ? (
             !perm ? (
               <Loading />
@@ -293,18 +440,44 @@ export default function Scan() {
                 <Button label={t('scan.modeType')} onPress={() => setMode('type')} />
               </View>
             ) : mode === 'tag' && !caps.textRecognition ? (
-              <Banner tone="warn" text={t('scan.ocrUnavailable')} action={{ label: t('scan.modeType'), onPress: () => setMode('type') }} />
+              <Banner
+                tone="warn"
+                text={t('scan.ocrUnavailable')}
+                action={{
+                  label: t('scan.modeType'),
+                  onPress: () => setMode('type'),
+                }}
+              />
             ) : (
               <View style={{ gap: space.sm }}>
-                <View style={{ height: 320, backgroundColor: '#000', overflow: 'hidden' }}>
+                <View
+                  style={{
+                    height: 320,
+                    backgroundColor: '#000',
+                    overflow: 'hidden',
+                  }}
+                >
                   <CameraView
                     ref={cam}
                     style={StyleSheet.absoluteFill}
-                    barcodeScannerSettings={mode === 'barcode' ? { barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'itf14', 'code128'] } : undefined}
+                    barcodeScannerSettings={
+                      mode === 'barcode'
+                        ? {
+                            barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'itf14', 'code128', 'qr'],
+                          }
+                        : undefined
+                    }
                     onBarcodeScanned={mode === 'barcode' ? onScanned : undefined}
                   />
                   <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                    <View style={{ width: '80%', height: mode === 'barcode' ? 110 : 220, borderWidth: 1, borderColor: '#FFF' }} />
+                    <View
+                      style={{
+                        width: '80%',
+                        height: mode === 'barcode' ? 110 : 220,
+                        borderWidth: 1,
+                        borderColor: '#FFF',
+                      }}
+                    />
                   </View>
                 </View>
                 <Txt variant="small" muted>
@@ -315,9 +488,40 @@ export default function Scan() {
             )
           ) : null}
           {ocrError ? <Banner tone="warn" text={ocrError} /> : null}
+          {page ? (
+            <View style={{ gap: space.sm }}>
+              <Numbered label={t('scan.fromQr')} />
+              {!page.read ? (
+                <Loading label={t('scan.readingPage', { site: page.site })} />
+              ) : pageShown ? (
+                card(pageShown, 'page')
+              ) : (
+                <Banner
+                  tone="warn"
+                  text={pageProblem(page.read, page.site)}
+                  action={{
+                    label: t('scan.openPage'),
+                    onPress: () => WebBrowser.openBrowserAsync(page.url),
+                  }}
+                />
+              )}
+              {mode === 'barcode' && !inditex ? (
+                <Txt variant="small" muted>
+                  {t('scan.scanBarcodeToo')}
+                </Txt>
+              ) : null}
+            </View>
+          ) : inditex && mode === 'barcode' ? (
+            <Banner text={t('scan.scanQrToo', { brand: form.brand.trim() || 'Zara' })} />
+          ) : null}
           {inditex ? (
             <View style={{ gap: space.sm }}>
-              <Banner text={t('scan.inditex', { ref: form.styleCode || inditex.reference, size: inditex.size ?? inditex.sizeCode })} />
+              <Banner
+                text={t('scan.inditex', {
+                  ref: form.styleCode || inditex.reference,
+                  size: inditex.size ?? inditex.sizeCode,
+                })}
+              />
               <Txt variant="small" muted>
                 {t('scan.whichBrand')}
               </Txt>
@@ -332,7 +536,13 @@ export default function Scan() {
           ) : null}
 
           <Hairline />
-          <Field label={t('scan.barcode')} value={form.barcode} onChangeText={(v) => set({ barcode: v.replace(/[^\d\s]/g, ''), symbology: undefined })} keyboardType="number-pad" note={gtinError ?? (storeSpecific ? t('scan.storeSpecific') : undefined)} />
+          <Field
+            label={t('scan.barcode')}
+            value={form.barcode}
+            onChangeText={(v) => set({ barcode: v.replace(/[^\d\s]/g, ''), symbology: undefined })}
+            keyboardType="number-pad"
+            note={gtinError ?? (storeSpecific ? t('scan.storeSpecific') : undefined)}
+          />
           <Field label={t('scan.brand')} value={form.brand} onChangeText={(v) => set({ brand: v, brandFromOcr: false })} autoCapitalize="words" note={form.brandFromOcr ? t('scan.brandCheck') : undefined} />
           <Field label={t('scan.styleCode')} value={form.styleCode} onChangeText={(v) => set({ styleCode: v })} autoCapitalize="characters" />
           <Field label={t('scan.colour')} value={form.color} onChangeText={(v) => set({ color: v })} />
@@ -373,7 +583,10 @@ export default function Scan() {
             ) : (
               <View style={{ gap: space.md }}>
                 <Txt variant="small" muted>
-                  {t('scan.providers', { barcode: t(`scan.provider.${state.result.providers.barcode}`), search: t(`scan.provider.${state.result.providers.search}`) })}
+                  {t('scan.providers', {
+                    barcode: t(`scan.provider.${state.result.providers.barcode}`),
+                    search: t(`scan.provider.${state.result.providers.search}`),
+                  })}
                 </Txt>
                 {state.result.results.length === 0 ? (
                   <View style={{ gap: 4 }}>
@@ -383,83 +596,64 @@ export default function Scan() {
                     </Txt>
                   </View>
                 ) : (
-                  state.result.results.slice(0, 6).map((r, i) => {
-                    const sel = picked === r;
-                    return (
-                      <Pressable key={i} onPress={() => setPicked(sel ? null : r)} accessibilityRole="button" accessibilityState={{ selected: sel }} style={{ borderWidth: 1, borderColor: sel ? c.text : c.hairline, padding: space.md, gap: 6 }}>
-                        <View style={{ flexDirection: 'row', gap: space.md }}>
-                          {solo ? (
-                            <View style={{ width: 84, aspectRatio: 2 / 3, backgroundColor: '#FFF' }}>
-                              {r.candidate.image ? <Image source={{ uri: r.candidate.image }} style={{ flex: 1 }} contentFit="contain" transition={150} accessibilityLabel={r.candidate.title} /> : null}
-                            </View>
-                          ) : null}
-                          <View style={{ flex: 1, gap: 6 }}>
-                            <Txt variant="labelStrong" color={r.level === 'exact' ? c.text : c.accent}>
-                              {levelLabel(r.level)}
-                            </Txt>
-                            <Txt variant="body">{r.candidate.title}</Txt>
-                            {r.candidate.price ? <Txt variant="labelStrong">{r.candidate.price}</Txt> : null}
-                          </View>
-                        </View>
-                        <Txt variant="small" muted>
-                          {[r.candidate.brand, r.candidate.styleCode, r.candidate.color, r.candidate.size].filter(Boolean).join(' · ')}
-                        </Txt>
-                        {r.conflicts.length ? (
-                          <Txt variant="small" color={c.accent}>
-                            {t('scan.conflicts', { list: r.conflicts.map((x) => t(x === 'color' ? 'scan.colour' : x === 'size' ? 'scan.size' : 'scan.brand')).join(', ') })}
-                          </Txt>
-                        ) : null}
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                          <Txt variant="small" muted style={{ flex: 1 }}>
-                            {t('scan.source', { source: r.candidate.source })}
-                          </Txt>
-                          {r.candidate.url ? <Button label={t('scan.openSource')} variant="text" onPress={() => WebBrowser.openBrowserAsync(r.candidate.url!)} /> : null}
-                        </View>
-                      </Pressable>
-                    );
-                  })
+                  state.result.results.slice(0, 6).map((r, i) => card(r, i))
                 )}
-                {solo ? (
-                  <View style={{ gap: space.sm }}>
-                    {addError ? <Banner tone="warn" text={addError} action={picked ? { label: t('scan.addWithPhoto'), onPress: () => addWithPhoto(picked.candidate) } : undefined} /> : null}
-                    {picked ? (
-                      <>
-                        <Button label={picked.candidate.image ? t('scan.addToWardrobe') : t('scan.addWithPhoto')} variant="primary" icon={picked.candidate.image ? 'plus' : 'camera'} onPress={() => addProduct(picked.candidate)} busy={adding} />
-                        <Txt variant="small" muted>
-                          {picked.level === 'exact' ? t('scan.soloExactNote') : t('scan.soloPossibleNote')}
-                        </Txt>
-                      </>
-                    ) : state.result.results.length ? (
-                      <Txt variant="small" muted>
-                        {t('scan.soloPick')}
-                      </Txt>
-                    ) : null}
-                  </View>
-                ) : picked ? (
-                  <View style={{ gap: space.sm }}>
-                    <Numbered label={t('scan.choose')} />
-                    {(
-                      [
-                        ['brand', t('scan.brand'), picked.candidate.brand],
-                        ['styleCode', t('scan.styleCode'), picked.candidate.styleCode],
-                        ['color', t('scan.colour'), picked.candidate.color],
-                        ['size', t('scan.size'), picked.candidate.size],
-                        ['material', t('review.material'), picked.candidate.material],
-                        ['link', t('item.source'), picked.candidate.url],
-                      ] as [ImportKey, string, string | null | undefined][]
-                    )
-                      .filter(([, , v]) => !!v)
-                      .map(([k, label, v]) => (
-                        <Toggle key={k} label={label} sub={k === 'link' ? picked.candidate.source : (v as string)} value={imports[k]} onValueChange={(on) => setImports({ ...imports, [k]: on })} />
-                      ))}
-                    <Txt variant="small" muted>
-                      {t('scan.photoStays')}
-                    </Txt>
-                    <Button label={t('scan.import')} variant="primary" onPress={importSelected} />
-                  </View>
-                ) : null}
               </View>
             )
+          ) : null}
+          {anyResults ? (
+            solo ? (
+              <View style={{ gap: space.sm }}>
+                {addError ? (
+                  <Banner
+                    tone="warn"
+                    text={addError}
+                    action={
+                      chosen
+                        ? {
+                            label: t('scan.addWithPhoto'),
+                            onPress: () => addWithPhoto(chosen.candidate),
+                          }
+                        : undefined
+                    }
+                  />
+                ) : null}
+                {chosen ? (
+                  <>
+                    <Button label={chosen.candidate.image ? t('scan.addToWardrobe') : t('scan.addWithPhoto')} variant="primary" icon={chosen.candidate.image ? 'plus' : 'camera'} onPress={() => addProduct(chosen.candidate)} busy={adding} />
+                    <Txt variant="small" muted>
+                      {chosen === pageShown ? (chosen.level === 'exact' ? t('scan.pageExactNote') : t('scan.pageNote')) : chosen.level === 'exact' ? t('scan.soloExactNote') : t('scan.soloPossibleNote')}
+                    </Txt>
+                  </>
+                ) : anyResults ? (
+                  <Txt variant="small" muted>
+                    {t('scan.soloPick')}
+                  </Txt>
+                ) : null}
+              </View>
+            ) : chosen ? (
+              <View style={{ gap: space.sm }}>
+                <Numbered label={t('scan.choose')} />
+                {(
+                  [
+                    ['brand', t('scan.brand'), chosen.candidate.brand],
+                    ['styleCode', t('scan.styleCode'), chosen.candidate.styleCode],
+                    ['color', t('scan.colour'), chosen.candidate.color],
+                    ['size', t('scan.size'), chosen.candidate.size],
+                    ['material', t('review.material'), chosen.candidate.material],
+                    ['link', t('item.source'), chosen.candidate.url],
+                  ] as [ImportKey, string, string | null | undefined][]
+                )
+                  .filter(([, , v]) => !!v)
+                  .map(([k, label, v]) => (
+                    <Toggle key={k} label={label} sub={k === 'link' ? chosen.candidate.source : (v as string)} value={imports[k]} onValueChange={(on) => setImports({ ...imports, [k]: on })} />
+                  ))}
+                <Txt variant="small" muted>
+                  {t('scan.photoStays')}
+                </Txt>
+                <Button label={t('scan.import')} variant="primary" onPress={importSelected} />
+              </View>
+            ) : null
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
