@@ -109,7 +109,7 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
         if (candidates.length >= 5) break;
       }
       // Counts only (no content): how many items Gemini listed, how many sources Google returned, how many were kept.
-      return { status: 'ok', candidates, info: { listed: parseItems(text).length, sources: sites.length, kept: candidates.length } };
+      return { status: 'ok', candidates, info: { listed: parseItems(text).length, sources: sites.length, kept: candidates.length, grounded: !!cand.groundingMetadata, queries: ((cand.groundingMetadata || {}).webSearchQueries || []).length, model } };
     },
   };
 }
