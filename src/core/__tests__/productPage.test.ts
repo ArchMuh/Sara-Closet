@@ -1,4 +1,4 @@
-import { isShopUrl, parseProductPage, referenceFromUrl, sameModel, shopLink } from '../productPage';
+import { isShopUrl, parseProductPage, productFromUrl, referenceFromUrl, sameModel, shopLink } from '../productPage';
 
 // Synthetic pages shaped like schema.org product markup; not copies of a real shop page.
 const LD_PAGE = `<!DOCTYPE html><html><head>
@@ -70,5 +70,30 @@ describe('parseProductPage', () => {
     const html = `<script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":"ProductGroup","name":"Knit top","image":"//cdn.example/top.jpg","hasVariant":[{"@type":"Product","offers":{"price":59}}]}]}</script>`;
     const c = parseProductPage(html, 'https://www.oysho.com/ae/knit-top-p01234567.html')!;
     expect(c).toMatchObject({ title: 'Knit top', image: 'https://cdn.example/top.jpg', brand: 'Oysho', styleCode: '1234/567' });
+  });
+});
+
+describe('productFromUrl (page blocked by a bot check)', () => {
+  // The real QR on a Zara tag (http://www.zara.com/qr/0784357768102) redirects to this link.
+  const LINK = 'https://www.zara.com/us/en/stand-up-collar-bomber-jacket-p07843577.html?v1=563625608&bm-verify=xyz';
+  it('reads the name and article number from the link', () => {
+    expect(shopLink('http://www.zara.com/qr/0784357768102')).toMatchObject({ url: 'https://www.zara.com/qr/0784357768102', brand: 'Zara' });
+    expect(productFromUrl(LINK)).toMatchObject({
+      title: 'Stand up collar bomber jacket',
+      brand: 'Zara',
+      styleCode: '7843/577',
+      url: 'https://www.zara.com/us/en/stand-up-collar-bomber-jacket-p07843577.html',
+      image: null,
+      source: 'zara.com',
+    });
+    expect(sameModel(productFromUrl(LINK)!.styleCode, '7843/577/681')).toBe(true);
+  });
+  it('the challenge page itself has no product data', () => {
+    const challenge = '<html><head><meta http-equiv="refresh" content="5; URL=\'/x?bm-verify=1\'" /><title>&nbsp;</title></head><body><iframe src="/interstitial/ic.html"></iframe></body></html>';
+    expect(parseProductPage(challenge, LINK)).toBeNull();
+  });
+  it('ignores links that are not product pages', () => {
+    expect(productFromUrl('https://www.zara.com/qr/0784357768102')).toBeNull();
+    expect(productFromUrl('https://example.com/a-p07843577.html')).toBeNull();
   });
 });

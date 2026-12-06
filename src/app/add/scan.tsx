@@ -109,7 +109,7 @@ export default function Scan() {
     }));
     const read = await readProductPage(link.url, link.brand);
     setPage({ ...link, read });
-    if (read.kind === 'ok') {
+    if (read.kind === 'ok' || read.kind === 'partial') {
       pageCandidate.current = read.candidate;
       setPicked(pageMatch(read.candidate));
     }
@@ -346,7 +346,7 @@ export default function Scan() {
     </Pressable>
   );
 
-  const pageShown = page?.read?.kind === 'ok' ? pageMatch(page.read.candidate) : null;
+  const pageShown = page?.read?.kind === 'ok' || page?.read?.kind === 'partial' ? pageMatch(page.read.candidate) : null;
   // The page's card is rebuilt each render (its level follows the tag's article number), so match it by link.
   const chosen = picked && pageShown && picked.candidate.url === pageShown.candidate.url ? pageShown : picked;
   const anyResults = !!pageShown || (state?.kind === 'done' && state.result.results.length > 0);
@@ -494,7 +494,12 @@ export default function Scan() {
               {!page.read ? (
                 <Loading label={t('scan.readingPage', { site: page.site })} />
               ) : pageShown ? (
-                card(pageShown, 'page')
+                <>
+                  {card(pageShown, 'page')}
+                  {page.read.kind === 'partial' ? (
+                    <Banner text={t('scan.pagePartial', { site: page.site })} action={{ label: t('scan.openPage'), onPress: () => WebBrowser.openBrowserAsync(page.url) }} />
+                  ) : null}
+                </>
               ) : (
                 <Banner
                   tone="warn"

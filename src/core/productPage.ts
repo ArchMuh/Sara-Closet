@@ -185,3 +185,36 @@ export function parseProductPage(html: string, url: string, brandHint?: string |
     sourceKind: 'retailerFeed',
   };
 }
+
+/**
+ * What the product link alone says, for when the page itself can't be read (e.g. the shop's bot check):
+ * Inditex links are "…/stand-up-collar-bomber-jacket-p07843577.html", so the name and article number.
+ */
+export function productFromUrl(url: string, brandHint?: string | null): ProductCandidate | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const site = siteOf(u.hostname);
+  const m = u.pathname.match(/\/([a-z0-9-]+)-p0?\d{7}\.html$/i);
+  if (!site || !m) return null;
+  const words = decodeURIComponent(m[1]).replace(/-+/g, ' ').trim();
+  if (!words) return null;
+  return {
+    title: words.charAt(0).toUpperCase() + words.slice(1).toLowerCase(),
+    brand: SHOP_SITES[site] ?? brandHint ?? null,
+    gtins: [],
+    styleCode: referenceFromUrl(url),
+    color: null,
+    size: null,
+    material: null,
+    category: null,
+    url: `${u.origin}${u.pathname}`,
+    image: null,
+    price: null,
+    source: site,
+    sourceKind: 'retailerFeed',
+  };
+}
