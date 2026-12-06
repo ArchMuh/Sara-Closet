@@ -77,6 +77,7 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
       // Not every model really searches: the lite one answers from memory and ignores the search tool.
       // Try models in order, keep the first answer that Google Search grounded, and remember that model.
       const tried = [];
+      const errors = [];
       let json = null;
       let used = null;
       for (const m of [...new Set([preferred || model, model, ...FALLBACK_MODELS])]) {
@@ -94,7 +95,10 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           // Unknown or retired model name: try the next one. Anything else is a real error.
-          if (res.status === 404 || res.status === 400) continue;
+          if (res.status === 404 || res.status === 400) {
+            errors.push(`${m}: ${res.status} ${String((body && body.error && body.error.message) || '').slice(0, 120)}`);
+            continue;
+          }
           throw new Error(`Search HTTP ${res.status}${body && body.error && body.error.message ? `: ${body.error.message}` : ''}`);
         }
         json = body;
@@ -131,7 +135,7 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
         if (candidates.length >= 5) break;
       }
       // Counts only (no content): how many items Gemini listed, how many sources Google returned, how many were kept.
-      return { status: 'ok', candidates, info: { listed: parseItems(text).length, sources: sites.length, kept: candidates.length, grounded: !!cand.groundingMetadata, queries: ((cand.groundingMetadata || {}).webSearchQueries || []).length, model: used, tried } };
+      return { status: 'ok', candidates, info: { listed: parseItems(text).length, sources: sites.length, kept: candidates.length, grounded: !!cand.groundingMetadata, queries: ((cand.groundingMetadata || {}).webSearchQueries || []).length, model: used, tried, errors } };
     },
   };
 }
