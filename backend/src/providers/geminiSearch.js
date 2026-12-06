@@ -63,6 +63,7 @@ function buildPrompt(q) {
 function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs = 20000 } = {}) {
   const configured = !!key;
   let preferred = null;
+  let noneSearch = false;
   return {
     id: 'geminiSearch',
     kind: 'search',
@@ -80,7 +81,8 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
       const errors = [];
       let json = null;
       let used = null;
-      for (const m of [...new Set([preferred || model, model, ...FALLBACK_MODELS])]) {
+      // After one full round with no model searching, only the default is asked (keeps lookups fast and cheap).
+      for (const m of noneSearch ? [model] : [...new Set([preferred || model, model, ...FALLBACK_MODELS])]) {
         tried.push(m);
         const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
           method: 'POST',
@@ -109,6 +111,7 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
         }
       }
       if (!json) throw new Error(`Search: no usable model (${tried.join(', ')})`);
+      if (!preferred && tried.length > 1) noneSearch = true;
       const cand = (json.candidates || [])[0] || {};
       const text = ((cand.content || {}).parts || []).map((p) => p.text || '').join('');
       // Websites Google really returned. Chunk titles are the site name ("zara.com"); the uri is a redirect.
