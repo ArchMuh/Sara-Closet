@@ -23,7 +23,7 @@ describe('geminiSearch', () => {
       },
     });
     const r = await s.lookup({ gtin: null, brand: 'Zara', styleCode: '7844/577/681', color: null, size: 'XL' });
-    expect(r).toEqual({ status: 'ok', candidates: [] });
+    expect(r).toMatchObject({ status: 'ok', candidates: [], info: { listed: 0, sources: 0, kept: 0 } });
     expect(calls).toHaveLength(1);
     expect(calls[0].body.tools).toEqual([{ google_search: {} }]);
     const prompt = calls[0].body.contents[0].parts[0].text;

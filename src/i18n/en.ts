@@ -567,6 +567,8 @@ export const en = {
   'scan.qrNotShop': 'This QR code isn’t a link to a shop’s product page.',
   'scan.openPage': 'Open the page',
   'scan.page.blocked': '{site} didn’t let the app read the page (code {status}). You can open it and check the details yourself.',
+  'scan.browserReading': 'The shop asked for a browser check, so the page is opening here. Once the product shows, its photo, name and price are filled in. If the shop asks you to tap something, go ahead.',
+  'scan.browserFailed': 'The page opened, but the product details couldn’t be read from it.',
   'scan.pagePartial': '{site} asked for a browser check, so only the name and article number came through, not the photo or price. Add it with your own photo, or open the page to look.',
   'scan.page.noData': 'The page didn’t include product details the app can read. You can open it and check yourself.',
   'scan.page.offline': 'You’re offline, so the product page can’t be read.',

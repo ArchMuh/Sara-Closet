@@ -16,6 +16,7 @@ import { COLORS } from '@/core/taxonomy';
 import { t, tk } from '@/i18n';
 import { lookupProduct, type LookupState } from '@/services/lookup';
 import { readProductPage, type PageRead } from '@/services/productPage';
+import { ShopPageReader } from '@/ui/shopPageReader';
 import { recognitionCapabilities } from '@/services/recognition';
 import { setPendingDetails, startProductDraft } from '@/state/addflow';
 import { useApp } from '@/state/app';
@@ -90,6 +91,9 @@ export default function Scan() {
     site: string;
     brand: string;
     read: PageRead | null;
+    /** The in-app browser is open on the page (after a plain read was refused). */
+    browser?: boolean;
+    browserFailed?: boolean;
   } | null>(null);
   const pageCandidate = useRef<ProductCandidate | null>(null);
 
@@ -108,7 +112,8 @@ export default function Scan() {
       brandFromOcr: false,
     }));
     const read = await readProductPage(link.url, link.brand);
-    setPage({ ...link, read });
+    // Refused or no data (a shop's browser check): open the page in the in-app browser to read it there.
+    setPage({ ...link, read, browser: read.kind === 'partial' || read.kind === 'blocked' || read.kind === 'noData' });
     if (read.kind === 'ok' || read.kind === 'partial') {
       pageCandidate.current = read.candidate;
       setPicked(pageMatch(read.candidate));
@@ -493,12 +498,29 @@ export default function Scan() {
               <Numbered label={t('scan.fromQr')} />
               {!page.read ? (
                 <Loading label={t('scan.readingPage', { site: page.site })} />
+              ) : page.browser ? (
+                <ShopPageReader
+                  url={page.url}
+                  brand={page.brand}
+                  onCancel={() => setPage((p) => (p ? { ...p, browser: false } : p))}
+                  onDone={(cand) => {
+                    if (cand) {
+                      pageCandidate.current = cand;
+                      setPage((p) => (p ? { ...p, browser: false, read: { kind: 'ok', candidate: cand } } : p));
+                      setPicked(pageMatch(cand));
+                      setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 150);
+                    } else setPage((p) => (p ? { ...p, browser: false, browserFailed: true } : p));
+                  }}
+                />
               ) : pageShown ? (
                 <>
                   {card(pageShown, 'page')}
-                  {page.read.kind === 'partial' ? (
-                    <Banner text={t('scan.pagePartial', { site: page.site })} action={{ label: t('scan.openPage'), onPress: () => WebBrowser.openBrowserAsync(page.url) }} />
+                  {page.browserFailed ? (
+                    <Txt variant="small" color={c.accent}>
+                      {t('scan.browserFailed')}
+                    </Txt>
                   ) : null}
+                  {page.read.kind === 'partial' ? <Banner text={t('scan.pagePartial', { site: page.site })} action={{ label: t('scan.openPage'), onPress: () => WebBrowser.openBrowserAsync(page.url) }} /> : null}
                 </>
               ) : (
                 <Banner

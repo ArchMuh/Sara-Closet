@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sara Closet",
     "slug": "sara-closet",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/brand/icon.png",
     "scheme": "saracloset",
@@ -10,7 +10,7 @@
     "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.saracloset.app",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "supportsTablet": false,
       "icon": "./assets/brand/icon.png",
       "infoPlist": {
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.saracloset.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/brand/adaptive-foreground.png"

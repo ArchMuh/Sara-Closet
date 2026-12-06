@@ -168,6 +168,7 @@ function createLookupHandler({
         return send(res, 200, {
           candidates,
           providers: { barcode: b.status, feed: f.status, search: s.status },
+          ...(s.info ? { searchInfo: s.info } : {}),
         });
       }
       if (req.method === 'POST' && url.pathname === '/v1/studio') {

@@ -1,4 +1,4 @@
-import { isShopUrl, parseProductPage, productFromUrl, referenceFromUrl, sameModel, shopLink } from '../productPage';
+import { isShopUrl, parseProductPage, productFromBrowser, productFromUrl, referenceFromUrl, sameModel, shopLink } from '../productPage';
 
 // Synthetic pages shaped like schema.org product markup; not copies of a real shop page.
 const LD_PAGE = `<!DOCTYPE html><html><head>
@@ -95,5 +95,21 @@ describe('productFromUrl (page blocked by a bot check)', () => {
   it('ignores links that are not product pages', () => {
     expect(productFromUrl('https://www.zara.com/qr/0784357768102')).toBeNull();
     expect(productFromUrl('https://example.com/a-p07843577.html')).toBeNull();
+  });
+});
+
+describe('productFromBrowser (page read in the in-app browser)', () => {
+  const url = 'https://www.zara.com/ae/en/stand-up-collar-bomber-jacket-p07843577.html?v1=563625608';
+  it('uses structured data when the page has it, filling gaps from the visible page', () => {
+    const c = productFromBrowser({ url, html: LD_PAGE, h1: 'ignored', images: ['https://static.zara.net/big.jpg'], price: null })!;
+    expect(c).toMatchObject({ title: 'WIDE-LEG TWILL TROUSERS', price: '249.00 AED', url: 'https://www.zara.com/ae/en/stand-up-collar-bomber-jacket-p07843577.html' });
+  });
+  it('falls back to the heading, largest photo and price text', () => {
+    const c = productFromBrowser({ url, html: '<meta name="viewport" content="x">', h1: 'STAND-UP COLLAR BOMBER JACKET', images: ['https://static.zara.net/photos/1.jpg', 'https://static.zara.net/photos/2.jpg'], price: '349.00 AED  Price' })!;
+    expect(c).toMatchObject({ title: 'STAND-UP COLLAR BOMBER JACKET', image: 'https://static.zara.net/photos/1.jpg', price: '349.00 AED', styleCode: '7843/577', brand: 'Zara' });
+  });
+  it('returns null while still on the check page or off the shop site', () => {
+    expect(productFromBrowser({ url, html: '', h1: null, images: [], price: null })).toBeNull();
+    expect(productFromBrowser({ url: 'https://evil.example/p-p07843577.html', html: LD_PAGE, h1: 'x', images: [], price: null })).toBeNull();
   });
 });

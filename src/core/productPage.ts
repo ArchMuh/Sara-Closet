@@ -218,3 +218,43 @@ export function productFromUrl(url: string, brandHint?: string | null): ProductC
     sourceKind: 'retailerFeed',
   };
 }
+
+/** What the in-app browser reads off a loaded shop page (see ui/shopPageReader). */
+export interface BrowserPageData {
+  url: string;
+  /** The page's JSON-LD blocks and meta tags, as a small HTML string. */
+  html: string;
+  /** The page heading (product name on most shops). */
+  h1: string | null;
+  /** Large https images on the page, biggest first. */
+  images: string[];
+  /** Text of the first price element, e.g. "349.00 AED". */
+  price: string | null;
+}
+
+const PRICE_TEXT = /\d[\d.,\s]*\d\s?(?:AED|DHS|DH|SAR|EGP|KWD|QAR|BHD|OMR|USD|EUR|GBP|€|\$|£)|(?:AED|DHS|SAR|EGP|USD|EUR|GBP|€|\$|£)\s?\d[\d.,]*/i;
+
+/**
+ * The product from a page the in-app browser loaded: structured data first, else the visible heading,
+ * main photo and price. Null when the browser never got past the shop's check.
+ */
+export function productFromBrowser(d: BrowserPageData, brandHint?: string | null): ProductCandidate | null {
+  if (!isShopUrl(d.url)) return null;
+  const images = (Array.isArray(d.images) ? d.images : []).filter((u) => typeof u === 'string' && /^https:\/\/\S+$/i.test(u));
+  const price = typeof d.price === 'string' ? (d.price.match(PRICE_TEXT)?.[0]?.replace(/\s+/g, ' ').trim() ?? null) : null;
+  const fromData = parseProductPage(typeof d.html === 'string' ? d.html : '', d.url, brandHint);
+  const fromLink = productFromUrl(d.url, brandHint);
+  const h1 = typeof d.h1 === 'string' && d.h1.trim() ? decode(d.h1).slice(0, 200) : null;
+  const base = fromData ?? (fromLink && (h1 || images.length) ? { ...fromLink, title: h1 ?? fromLink.title } : null);
+  if (!base) return null;
+  const clean = (() => {
+    try {
+      const u = new URL(d.url);
+      return `${u.origin}${u.pathname}`;
+    } catch {
+      return base.url;
+    }
+  })();
+  return { ...base, url: clean, image: base.image ?? images[0] ?? null, price: base.price ?? price };
+}
+
