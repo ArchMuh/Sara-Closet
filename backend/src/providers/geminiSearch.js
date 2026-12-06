@@ -11,6 +11,8 @@ const { candidate } = require('../validate.js');
  * web pages, so the app never treats them as an exact match.
  */
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+/** Tried in order when the default doesn't actually search (see lookup). */
+const FALLBACK_MODELS = ['gemini-3.1-flash', 'gemini-3-flash', 'gemini-2.5-flash'];
 /** "7844/577/681": the article-number format Inditex brands (Zara, Stradivarius, Bershka…) print. */
 const INDITEX_CODE = /^\d{4}\/\d{3}(\/\d{3})?$/;
 
@@ -60,6 +62,7 @@ function buildPrompt(q) {
 
 function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs = 20000 } = {}) {
   const configured = !!key;
+  let preferred = null;
   return {
     id: 'geminiSearch',
     kind: 'search',
@@ -71,18 +74,37 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
       if (!code || (!q.brand && !INDITEX_CODE.test(code) && code.replace(/[^a-z0-9]/gi, '').length < 6)) {
         return { status: 'skipped', candidates: [] };
       }
-      const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: buildPrompt({ ...q, styleCode: code }) }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: { temperature: 0 },
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`Search HTTP ${res.status}${json && json.error && json.error.message ? `: ${json.error.message}` : ''}`);
+      // Not every model really searches: the lite one answers from memory and ignores the search tool.
+      // Try models in order, keep the first answer that Google Search grounded, and remember that model.
+      const tried = [];
+      let json = null;
+      let used = null;
+      for (const m of [...new Set([preferred || model, model, ...FALLBACK_MODELS])]) {
+        tried.push(m);
+        const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: buildPrompt({ ...q, styleCode: code }) }] }],
+            tools: [{ google_search: {} }],
+            generationConfig: { temperature: 0 },
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          // Unknown or retired model name: try the next one. Anything else is a real error.
+          if (res.status === 404 || res.status === 400) continue;
+          throw new Error(`Search HTTP ${res.status}${body && body.error && body.error.message ? `: ${body.error.message}` : ''}`);
+        }
+        json = body;
+        used = m;
+        if ((((body.candidates || [])[0] || {}).groundingMetadata || {}).groundingChunks) {
+          preferred = m;
+          break;
+        }
+      }
+      if (!json) throw new Error(`Search: no usable model (${tried.join(', ')})`);
       const cand = (json.candidates || [])[0] || {};
       const text = ((cand.content || {}).parts || []).map((p) => p.text || '').join('');
       // Websites Google really returned. Chunk titles are the site name ("zara.com"); the uri is a redirect.
@@ -109,7 +131,7 @@ function geminiSearch({ key, model = DEFAULT_MODEL, fetchImpl = fetch, timeoutMs
         if (candidates.length >= 5) break;
       }
       // Counts only (no content): how many items Gemini listed, how many sources Google returned, how many were kept.
-      return { status: 'ok', candidates, info: { listed: parseItems(text).length, sources: sites.length, kept: candidates.length, grounded: !!cand.groundingMetadata, queries: ((cand.groundingMetadata || {}).webSearchQueries || []).length, model } };
+      return { status: 'ok', candidates, info: { listed: parseItems(text).length, sources: sites.length, kept: candidates.length, grounded: !!cand.groundingMetadata, queries: ((cand.groundingMetadata || {}).webSearchQueries || []).length, model: used, tried } };
     },
   };
 }
