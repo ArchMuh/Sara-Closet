@@ -9,7 +9,7 @@ import { Banner, Button, Header, IconButton, Screen, Txt } from '@/ui/components
 import { Image } from 'expo-image';
 
 import { fileExists, fileUri } from '@/services/photos';
-import { Collage, FitLine, reasonSentence } from '@/ui/outfit';
+import { Collage, FitLine, HairLine, reasonSentence } from '@/ui/outfit';
 import { space } from '@/ui/theme';
 
 export default function LookDetail() {
@@ -57,8 +57,10 @@ export default function LookDetail() {
         <Collage items={present} closet={closet} onPressItem={(_, gid) => router.push(`/item/${gid}`)} />
         <View style={{ paddingHorizontal: space.md, gap: space.md }}>
           {missing ? <Banner tone="warn" text={t('outfits.missingPieces', { n: missing })} /> : null}
+          {evald.warnings.includes('fabricClash') ? <Banner tone="warn" text={t('style.warn.fabricClash')} /> : null}
           {sentence ? <Txt variant="body">{sentence}</Txt> : null}
           <FitLine items={present} closet={closet} />
+          <HairLine items={present} closet={closet} occasion={look.occasion} weather={look.weather} prefs={app.settings.hair} />
           <Txt variant="small" muted>
             {t('outfits.savedOn', { date: new Date(look.createdAt).toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined) })}
             {look.wornDates.length ? ` · ${t('outfits.wornCount', { n: look.wornDates.length })}` : ''}

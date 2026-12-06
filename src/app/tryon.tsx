@@ -6,6 +6,8 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 
+import { OCCASION_LIST, WEATHER_BANDS } from '@/core/fit';
+import { hairPrompt, pickHair } from '@/core/hair';
 import { bodyShort, describeBody, hasBody } from '@/core/body';
 import type { Garment, Slot } from '@/core/types';
 import { MAX_ACCESSORIES, MAX_TOPS, addLayer, canRemove, changesSince, dressingSteps, fromItems, hasChanges, layerNeighbours, layerRank, takeOff, toItems, wear, type WornPiece } from '@/core/wear';
@@ -25,7 +27,7 @@ import { space } from '@/ui/theme';
 export default function TryOn() {
   const app = useApp();
   const c = app.colors;
-  const params = useLocalSearchParams<{ items?: string; source?: string; outfit?: string }>();
+  const params = useLocalSearchParams<{ items?: string; source?: string; outfit?: string; occasion?: string; weather?: string }>();
   const source: WardrobeSource = params.source === 'sample' ? 'sample' : 'mine';
   const closet = app.closetFor(source);
   const saved = params.outfit ? app.outfits.find((o) => o.id === params.outfit) : undefined;
@@ -45,6 +47,10 @@ export default function TryOn() {
   const rankOf = (id: string) => layerRank(byId(id)?.subcategory);
   const topCount = worn.filter((p) => p.slot === 'top').length;
   const pieces = worn.map((p) => ({ slot: p.slot, g: byId(p.id) })).filter((p): p is { slot: Slot; g: Garment } => !!p.g);
+  // The look's hairstyle (or hijab), chosen for its neckline, occasion and weather (core/hair).
+  const lookOccasion = OCCASION_LIST.find((o) => o === (saved?.occasion ?? params.occasion)) ?? null;
+  const lookWeather = WEATHER_BANDS.find((w) => w === (saved?.weather ?? params.weather)) ?? null;
+  const hairText = hairPrompt(pickHair(closet, Object.fromEntries(pieces.map((p) => [p.slot, p.g.id])), { occasion: lookOccasion, weather: lookWeather, prefs: app.settings.hair })) ?? '';
 
   const [person, setPerson] = useState<ModelPerson>(app.settings.modelPerson);
   const [busy, setBusy] = useState(false);
@@ -179,7 +185,7 @@ export default function TryOn() {
       done(
         await withFallback(
           () => dressWithFashn(null, dressingSteps(worn)),
-          () => aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos }, bodyText),
+          () => aiTryOn(app.settings, pieces.map((p) => ({ slot: p.slot, label: aiLabel(p.g), photo: p.g.photo })), person, { face: meFace, body: mePhotos }, bodyText, hairText),
         ),
       );
     } catch (e) {

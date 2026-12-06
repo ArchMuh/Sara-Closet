@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { lookFit } from '../core/fit';
+import { pickHair, type HairPrefs } from '../core/hair';
 import { MATERIAL_BY_ID } from '../core/material';
 import { SUBCATEGORY_BY_ID } from '../core/taxonomy';
 import type { Garment, Occasion, Reason, Slot, WeatherBand } from '../core/types';
@@ -156,6 +157,27 @@ const s = StyleSheet.create({
  * "Suits: cool, mild weather · Good for: work, date". `weather` and `occasion` are the ones asked for;
  * when the look doesn't suit them, that is said plainly.
  */
+/** "Hair: Sleek low bun. Hair up keeps the high neckline clean." (or a hijab style), plus the AI stylist's pick if it made one. */
+export function HairLine({ items, closet, occasion, weather, prefs, stylistHair }: { items: Partial<Record<Slot, string>>; closet: Garment[]; occasion?: Occasion | null; weather?: WeatherBand | null; prefs: HairPrefs; stylistHair?: string }) {
+  const p = pickHair(closet, items, { occasion, weather, prefs });
+  if (!p) return null;
+  const why = t(`hair.why.${p.why}`);
+  const line =
+    p.kind === 'hair'
+      ? t('hair.line', { style: tk('hair.style', p.style), why })
+      : t('hair.hijabLine', { style: tk('hair.hijab', p.style), color: p.color ? t('hair.inColor', { color: tk('color', p.color).toLowerCase() }) : '', why });
+  return (
+    <View style={{ gap: 2 }}>
+      <Txt variant="small">{line}</Txt>
+      {stylistHair && p.kind === 'hair' ? (
+        <Txt variant="small" muted>
+          {t('hair.stylist', { style: stylistHair })}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
 export function FitLine({ items, closet, weather, occasion }: { items: Partial<Record<Slot, string>>; closet: Garment[]; weather?: WeatherBand; occasion?: Occasion }) {
   const f = lookFit(closet, items);
   if (!f.weather.length && !f.occasions.length) return null;

@@ -42,6 +42,6 @@ describe('AI stylist mapping', () => {
   });
 
   it('survives junk', () => {
-    expect(parseStylistResponse(null, {})).toEqual({ order: [], explanations: {} });
+    expect(parseStylistResponse(null, {})).toEqual({ order: [], explanations: {}, rejected: [], hair: {} });
   });
 });

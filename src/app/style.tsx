@@ -14,7 +14,7 @@ import { aiReady, aiStylist } from '@/services/ai';
 import { useApp, type WardrobeSource } from '@/state/app';
 import { Banner, Button, Chip, ChipRow, Field, Hairline, Header, Numbered, Screen, Toggle, Txt } from '@/ui/components';
 import { Icon } from '@/ui/icons';
-import { Collage, describeGarment, FitLine, inspirationQuery, reasonSentence } from '@/ui/outfit';
+import { Collage, describeGarment, FitLine, HairLine, inspirationQuery, reasonSentence } from '@/ui/outfit';
 import { WeatherLine } from '@/ui/weatherLine';
 import { useTodayWeather } from '@/state/weather';
 import { space } from '@/ui/theme';
@@ -106,13 +106,14 @@ export default function StyleScreen() {
     const updated = evaluateOutfit(closet, req, { ...look.items, [slot]: nextId });
     // Keep a swapped look where the stylist ranked it; its note described the old pieces, so drop it.
     if (stylist && stylist.base === result) {
-      const { order, explanations = {} } = stylist.rerank;
+      const { order, explanations = {}, hair = {}, rejected = [] } = stylist.rerank;
       const { [look.key]: _old, ...rest } = explanations;
-      setStylist({ base: result, rerank: { order: order.map((k) => (k === look.key ? updated.key : k)), explanations: rest } });
+      const { [look.key]: _oldHair, ...restHair } = hair;
+      setStylist({ base: result, rerank: { order: order.map((k) => (k === look.key ? updated.key : k)), explanations: rest, hair: restHair, rejected: rejected.filter((k) => k !== look.key) } });
     }
     setEdited({
       base: result,
-      looks: looks.map((l, j) => (j === lookIndex ? { ...updated, warnings: look.warnings } : l)),
+      looks: looks.map((l, j) => (j === lookIndex ? { ...updated, warnings: [...new Set([...look.warnings.filter((w) => w !== 'fabricClash'), ...updated.warnings])] } : l)),
       swapIdx: { ...swapIdx, [k]: i },
       note: null,
     });
@@ -337,6 +338,7 @@ export default function StyleScreen() {
               <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
                 {sentence ? <Txt variant="body">{sentence}</Txt> : null}
                 <FitLine items={look.items} closet={closet} weather={weather} occasion={occasion} />
+                <HairLine items={look.items} closet={closet} occasion={occasion} weather={weather} prefs={app.settings.hair} stylistHair={(look as RerankedOutfit).modelHair} />
                 {(look as RerankedOutfit).modelExplanation ? (
                   <Txt variant="body" muted>
                     {t('style.stylistSays', { note: (look as RerankedOutfit).modelExplanation! })}
@@ -358,7 +360,7 @@ export default function StyleScreen() {
                     <Button label={isWorn ? t('style.wornLogged') : t('style.wornToday')} icon={isWorn ? 'check' : undefined} onPress={() => worn(look)} disabled={isWorn} style={{ flex: 1 }} />
                   ) : null}
                 </View>
-                <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source } })} />
+                <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source, ...(occasion ? { occasion } : {}), ...(weather ? { weather } : {}) } })} />
                 <Button
                   label={t('board.open')}
                   icon="share"

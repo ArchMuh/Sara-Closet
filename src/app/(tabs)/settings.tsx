@@ -146,6 +146,24 @@ export default function Settings() {
             </Txt>
           )}
           <Button label={hasBody(s.body) ? t('common.edit') : t('body.open')} onPress={() => router.push('/measurements')} />
+          <Txt variant="label" muted style={{ marginTop: space.sm }}>
+            {t('hairSet.title')}
+          </Txt>
+          <ChipRow>
+            {(['auto', 'hijab', 'off'] as const).map((m) => (
+              <Chip key={m} label={t(`hairSet.mode.${m}`)} selected={s.hair.mode === m} onPress={() => app.updateSetting('hair', { ...s.hair, mode: m })} />
+            ))}
+          </ChipRow>
+          {s.hair.mode === 'auto' ? (
+            <ChipRow>
+              {(['short', 'medium', 'long'] as const).map((l) => (
+                <Chip key={l} label={t(`hairSet.length.${l}`)} selected={s.hair.length === l} onPress={() => app.updateSetting('hair', { ...s.hair, length: s.hair.length === l ? null : l })} />
+              ))}
+            </ChipRow>
+          ) : null}
+          <Txt variant="small" muted>
+            {t('hairSet.why')}
+          </Txt>
         </View>
         <Hairline />
 

@@ -2,6 +2,7 @@
  * Local SQLite storage (expo-sqlite). Rows store JSON documents; closets are small, so filtering
  * happens in memory. Nothing here talks to the network.
  */
+import { DEFAULT_HAIR, type HairPrefs } from '../core/hair';
 import { EMPTY_BODY, type BodyProfile } from '@/core/body';
 import type { WeatherPlace } from './weather';
 import { EMPTY_WALLET, type Wallet } from '../core/billing';
@@ -50,6 +51,8 @@ export interface Settings {
   fashnBase: { key: string; path: string } | null;
   /** Opt-in: the city used for today's weather (Open-Meteo). null = no weather is fetched. */
   weatherPlace: WeatherPlace | null;
+  /** Hairstyle suggestions for each look: hair (with length), hijab styles, or none. */
+  hair: HairPrefs;
   /** AI credits and plan (see core/billing). Owned by state/billing; stored here so it survives restarts. */
   wallet: Wallet;
 }
@@ -67,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   body: EMPTY_BODY,
   bodyAsked: false,
   weatherPlace: null,
+  hair: DEFAULT_HAIR,
   tryOnEngine: 'gemini',
   fashnBase: null,
   wallet: EMPTY_WALLET,

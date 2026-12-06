@@ -11,6 +11,10 @@ export interface RerankResponse {
   order: string[];
   /** Optional short explanations keyed by outfit key. */
   explanations?: Record<string, string>;
+  /** Outfits the model says are a real styling mistake (e.g. linen with fur): hidden when others remain. */
+  rejected?: string[];
+  /** A hairstyle the model suggests for each outfit, keyed by outfit key. */
+  hair?: Record<string, string>;
 }
 
 export interface OutfitReranker {
@@ -20,6 +24,7 @@ export interface OutfitReranker {
 
 export interface RerankedOutfit extends OutfitSuggestion {
   modelExplanation?: string;
+  modelHair?: string;
 }
 
 export function applyRerank(
@@ -27,7 +32,11 @@ export function applyRerank(
   response: RerankResponse,
   closetIds: Set<string>,
 ): RerankedOutfit[] {
-  const valid = validateAgainstCloset(outfits, closetIds);
+  const all = validateAgainstCloset(outfits, closetIds);
+  // A model veto only hides a look when something else is left to show.
+  const rejected = new Set(response.rejected ?? []);
+  const kept = all.filter((o) => !rejected.has(o.key));
+  const valid = kept.length ? kept : all;
   const byKey = new Map(valid.map((o) => [o.key, o]));
   const seen = new Set<string>();
   const ordered: RerankedOutfit[] = [];
@@ -36,7 +45,8 @@ export function applyRerank(
     if (!o || seen.has(key)) continue; // unknown or invented outfit → ignored
     seen.add(key);
     const text = response.explanations?.[key];
-    ordered.push({ ...o, modelExplanation: typeof text === 'string' ? text.slice(0, 200) : undefined });
+    const hair = response.hair?.[key];
+    ordered.push({ ...o, modelExplanation: typeof text === 'string' ? text.slice(0, 200) : undefined, modelHair: typeof hair === 'string' && hair.trim() ? hair.trim().slice(0, 80) : undefined });
   }
   for (const o of valid) if (!seen.has(o.key)) ordered.push(o);
   return ordered;

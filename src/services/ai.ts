@@ -155,6 +155,8 @@ export async function aiTryOn(
   me: { face: string | null; body: string[] } = { face: null, body: [] },
   /** The user's measurements as one line (core/body describeBody), or '' to leave the body to the model. */
   bodyText = '',
+  /** The look's hairstyle or hijab in plain English (core/hair hairPrompt), or '' to leave the hair alone. */
+  hair = '',
 ): Promise<string> {
   const payload: { slot: Slot; label: string; image: { mimeType: string; data: string } }[] = [];
   for (const it of items) {
@@ -172,7 +174,7 @@ export async function aiTryOn(
     for (const rel of me.body.slice(0, 2)) if (fileExists(rel)) self.push(await encode(fileUri(rel), 1536));
     if (!self.length) throw new AiError('Add a photo of yourself first', 'failed');
   }
-  const out = await post(s, '/v1/tryon', { items: payload, person, ...(bodyText ? { body: bodyText.slice(0, 260) } : {}), ...(self.length ? { self, selfFace: hasFace } : {}) });
+  const out = await post(s, '/v1/tryon', { items: payload, person, ...(bodyText ? { body: bodyText.slice(0, 260) } : {}), ...(hair ? { hair: hair.slice(0, 120) } : {}), ...(self.length ? { self, selfFace: hasFace } : {}) });
   return saveTemp(out, 'ai-tryon');
 }
 

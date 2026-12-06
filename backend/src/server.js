@@ -262,11 +262,11 @@ function createLookupHandler({
         if (body.person === 'me') {
           if (!self.length) return send(res, 400, { error: 'at least one photo of yourself required' });
           const images = [...self, ...items.map((it) => it.image)];
-          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length, hasFace: body.selfFace === true, body: body.body }), images, aspectRatio: '2:3', keepIdentity: true });
+          return generate(res, 'tryon', { prompt: selfTryOnPrompt({ items, selfCount: self.length, hasFace: body.selfFace === true, body: body.body, hair: body.hair }), images, aspectRatio: '2:3', keepIdentity: true });
         }
         const person = ['woman', 'man', 'neutral'].includes(body.person) ? body.person : 'woman';
         // The higher-fidelity model: the lite one drops or invents details (bag hardware, handles) in full-body shots.
-        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person, body: body.body }), images: items.map((it) => it.image), aspectRatio: '2:3', keepIdentity: true });
+        return generate(res, 'tryon', { prompt: tryOnPrompt({ items, person, body: body.body, hair: body.hair }), images: items.map((it) => it.image), aspectRatio: '2:3', keepIdentity: true });
       }
       return send(res, 404, { error: 'not found' });
     } catch (e) {

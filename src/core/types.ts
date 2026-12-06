@@ -148,7 +148,7 @@ export interface OutfitSuggestion {
 }
 
 export type MissingPiece = 'topOrDress' | 'bottom' | 'shoes' | 'warmLayer';
-export type WarningCode = 'lockedBreaksConstraint' | 'anchorUncategorized' | 'anchorMissing';
+export type WarningCode = 'lockedBreaksConstraint' | 'anchorUncategorized' | 'anchorMissing' | 'fabricClash';
 
 export interface StyleResult {
   outfits: OutfitSuggestion[];

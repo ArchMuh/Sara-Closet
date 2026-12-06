@@ -9,7 +9,7 @@ import type { Category, OutfitSuggestion } from '@/core/types';
 import { t, tk } from '@/i18n';
 import { useApp } from '@/state/app';
 import { Button, Numbered, Txt } from '@/ui/components';
-import { Collage, FitLine, reasonSentence } from '@/ui/outfit';
+import { Collage, FitLine, HairLine, reasonSentence } from '@/ui/outfit';
 import { useTodayWeather } from '@/state/weather';
 import { space } from '@/ui/theme';
 
@@ -107,11 +107,12 @@ export function TodayLooks() {
               <Collage items={look.items} closet={closet} onPressItem={(_, id) => router.push(`/item/${id}`)} />
               {sentence ? <Txt variant="body">{sentence}</Txt> : null}
               <FitLine items={look.items} closet={closet} weather={band} />
+              <HairLine items={look.items} closet={closet} weather={band} prefs={app.settings.hair} />
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 <Button label={saved[look.key] ? t('style.saved') : t('style.saveLook')} icon={saved[look.key] ? 'bookmarkFilled' : 'bookmark'} onPress={() => save(look, false)} disabled={!!saved[look.key]} style={{ flex: 1 }} />
                 <Button label={worn[look.key] ? t('style.wornLogged') : t('style.wornToday')} icon={worn[look.key] ? 'check' : undefined} onPress={() => save(look, true)} disabled={!!worn[look.key]} style={{ flex: 1 }} />
               </View>
-              <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source: 'mine' } })} />
+              <Button label={t('tryon.see')} icon="sparkle" variant="outline" onPress={() => router.push({ pathname: '/tryon', params: { items: JSON.stringify(look.items), source: 'mine', ...(band ? { weather: band } : {}) } })} />
             </View>
           );
         })}

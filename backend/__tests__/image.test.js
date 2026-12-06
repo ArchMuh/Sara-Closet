@@ -195,7 +195,7 @@ describe('image routes', () => {
     const req = requests.at(-1);
     expect(req.images).toEqual([]);
     expect(req.prompt).toContain('top: white linen shirt — white, linen');
-    expect(req.prompt).toMatch(/never linen with wool/);
+    expect(req.prompt).toMatch(/linen, seersucker, crochet, raffia or straw\) with a winter-only one \(fur/);
     expect(req.prompt).not.toContain('x9');
     expect(req.schema.properties.ranking.items.properties.id.enum).toEqual(['o1', 'o2']);
     expect((await post('/v1/stylist', { outfits: [outfits[0]] })).status).toBe(400);

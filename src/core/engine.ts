@@ -13,7 +13,7 @@
  */
 import { hueDistance, isNeutral } from './color';
 import { matchLook } from './looks';
-import { materialCompat, materialOf, materialOffSeason, materialSuitsWeather, type MaterialInfo } from './material';
+import { hardFabricClash, materialCompat, materialFor, materialOffSeason, materialSuitsWeather, type MaterialInfo } from './material';
 import { RULES } from './rules';
 import { CATEGORY_DEFAULTS, SUBCATEGORY_BY_ID } from './taxonomy';
 import type {
@@ -46,7 +46,7 @@ export interface Effective {
 export function effective(g: Garment): Effective {
   const sub = g.subcategory ? SUBCATEGORY_BY_ID[g.subcategory] : undefined;
   const cat = g.category ? CATEGORY_DEFAULTS[g.category] : { formality: 2.5, warmth: 2 };
-  const material = materialOf(g.material);
+  const material = materialFor(g);
   const baseFormality = sub?.formality ?? cat.formality;
   return {
     g,
@@ -142,6 +142,23 @@ export function fabricCompat(a: Effective, b: Effective): number | null {
   if (!a.material || !b.material) return null;
   const heavyLayer = [a, b].some((e) => e.g.category === 'outerwear' && e.material!.weight === 'heavy');
   return materialCompat(a.material, b.material, heavyLayer);
+}
+
+/**
+ * Two pieces that are never worn together: a strictly-summer fabric with a strictly-winter one (linen with
+ * fur), or a pairing stylists never make (satin with fleece). Shoes and accessories count too (fur boots
+ * with a linen dress). Unknown fabrics never clash.
+ */
+export function hardClash(a: Effective, b: Effective): boolean {
+  return a.g.id !== b.g.id && !!a.material && !!b.material && !!hardFabricClash(a.material, b.material);
+}
+const clashesWith = (e: Effective, items: Effective[]) => items.some((x) => hardClash(e, x));
+
+/** The clashing pairs in a set of pieces, for warnings. */
+export function fabricClashes(items: Effective[]): [Effective, Effective][] {
+  const out: [Effective, Effective][] = [];
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (hardClash(items[i], items[j])) out.push([items[i], items[j]]);
+  return out;
 }
 
 export function pairScore(a: Effective, b: Effective): number {
@@ -379,6 +396,7 @@ function complete(ctx: Ctx, core: Effective[], coreMissing: MissingPiece[]): Can
   else {
     let best: { e: Effective; s: number } | null = null;
     for (const e of pools.shoes) {
+      if (clashesWith(e, items)) continue;
       const s = evaluate(ctx, [...items, e]).score;
       if (!best || s > best.s) best = { e, s };
     }
@@ -396,6 +414,7 @@ function complete(ctx: Ctx, core: Effective[], coreMissing: MissingPiece[]): Can
       let best: { e: Effective; s: number } | null = null;
       for (const e of pools.outerwear) {
         if (needsWarm && e.warmth < RULES.warmLayerMinWarmth) continue;
+        if (clashesWith(e, items)) continue;
         const s = evaluate(ctx, [...items, e]).score;
         if (!best || s > best.s) best = { e, s };
       }
@@ -406,7 +425,7 @@ function complete(ctx: Ctx, core: Effective[], coreMissing: MissingPiece[]): Can
 
   // Coverage might be satisfied only with a layer; if still failing, try adding any sleeved layer.
   if (!passesOutfitCoverage(items, req)) {
-    const fix = pools.outerwear.find((e) => e.sleeve !== 'sleeveless' && !items.includes(e));
+    const fix = pools.outerwear.find((e) => e.sleeve !== 'sleeveless' && !items.includes(e) && !clashesWith(e, items));
     if (!items.some((e) => e.g.category === 'outerwear') && fix) items.push(fix);
     if (!passesOutfitCoverage(items, req)) return null;
   }
@@ -416,6 +435,7 @@ function complete(ctx: Ctx, core: Effective[], coreMissing: MissingPiece[]): Can
   else if (pools.accessory.length && items.length) {
     let best: { e: Effective; fit: number } | null = null;
     for (const e of pools.accessory) {
+      if (clashesWith(e, items)) continue;
       const fit = items.reduce((s, x) => s + pairScore(e, x), 0) / items.length;
       if (!best || fit > best.fit) best = { e, fit };
     }
@@ -436,7 +456,8 @@ function buildCores(ctx: Ctx): { cores: Effective[][]; missing: MissingPiece[]; 
   const dressAllowed = !locked.top && !locked.bottom;
 
   const cores: Effective[][] = [];
-  if (separatesAllowed) for (const t of tops) for (const b of bottoms) cores.push([t, b]);
+  // Linen trousers never meet a fur top, unless the user locked both.
+  if (separatesAllowed) for (const t of tops) for (const b of bottoms) if (!hardClash(t, b) || (ctx.lockedIds.has(t.g.id) && ctx.lockedIds.has(b.g.id))) cores.push([t, b]);
   if (dressAllowed) for (const d of dresses) cores.push([d]);
   if (cores.length) return { cores, missing: [], complete: true };
 
@@ -546,7 +567,7 @@ export function evaluateOutfit(
     complete: missing.length === 0,
     missing,
     reasons: scored.reasons,
-    warnings: [],
+    warnings: fabricClashes(list).length ? ['fabricClash'] : [],
   };
 }
 
@@ -571,6 +592,7 @@ export function swapOptions(
   for (const e of byId.values()) {
     if (e.g.category !== slot || e.g.id === current) continue;
     if (!passesItemConstraints(e, req)) continue;
+    if (clashesWith(e, others)) continue;
     const all = [...others, e];
     if (!passesOutfitCoverage(all, req)) continue;
     options.push({ id: e.g.id, s: scoreOutfit(all, req, lockedIds).score });

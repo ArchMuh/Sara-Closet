@@ -78,7 +78,17 @@ function studioPrompt({ label, details, material } = {}) {
  * "On me": dress the person in the first selfCount photos in every supplied item, keeping them recognisably
  * themselves (face, body shape, skin tone, hair). Item images follow the person's photos.
  */
-function selfTryOnPrompt({ items, selfCount, hasFace = false, body = '' }) {
+/** The look's hairstyle (or hijab) chosen by the app, e.g. "a sleek low bun". Empty = leave the hair alone. */
+function hairRule(hair, self) {
+  const h = clean(hair, 120);
+  if (!h) return '';
+  if (/hijab/i.test(h)) return `The person wears ${h}, covering the hair completely and framing the face.`;
+  return self
+    ? `Restyle only the hair into ${h}, keeping this person's own hair colour, texture and hairline (if their hair is too short for it, use the closest style their length allows).`
+    : `Hair styled as ${h}.`;
+}
+
+function selfTryOnPrompt({ items, selfCount, hasFace = false, body = '', hair = '' }) {
   const n = selfCount;
   const people = n === 1 ? 'image 1 shows' : `images 1–${n} show`;
   // A close-up of the face (sent first) is what makes the result recognisable: full-body phone photos
@@ -89,7 +99,8 @@ function selfTryOnPrompt({ items, selfCount, hasFace = false, body = '' }) {
   const list = items.map((it, i) => `image ${n + i + 1}: ${clean(it.label) || 'item'} — ${SLOT_WORDS[it.slot] || 'item'}`).join('; ');
   return [
     `${face}Virtual try-on. ${people} one real person. Create a new full-length, head-to-toe photo of THIS SAME PERSON wearing ALL of the clothing and accessories from the remaining images together as one outfit (${list}).`,
-    'Identity must be preserved exactly: the same face and facial features, expression style, skin tone, hair colour, hairstyle and length, beard or makeup, age and height.',
+    `Identity must be preserved exactly: the same face and facial features, expression style, skin tone, hair colour, ${clean(hair, 120) ? '' : 'hairstyle and length, '}beard or makeup, age and height.`,
+    hairRule(hair, true),
     'The body must stay exactly as in the person\'s photos: the same weight, build, belly, chest, shoulder width, waist, hips, thighs, arms and proportions. If the person is heavier, curvier, shorter or broader, show them exactly so, with the clothes draping and fitting over their real body (for example a shirt that sits over the belly). Never slim, tone, lengthen, reshape, beautify or de-age them; only their clothes change.',
     bodyRule(body, 'This person'),
     'Remove the clothes the person is wearing in their own photos and replace them with the outfit. Every outfit item must be visible and worn naturally (clothes worn, shoes on the feet, bags carried, jewellery, belts, hats and eyewear worn), and must fit this person’s real body realistically.',
@@ -100,12 +111,13 @@ function selfTryOnPrompt({ items, selfCount, hasFace = false, body = '' }) {
 }
 
 /** Virtual try-on prompt: one model wearing every supplied item. */
-function tryOnPrompt({ items, person = 'woman', body = '' } = {}) {
+function tryOnPrompt({ items, person = 'woman', body = '', hair = '' } = {}) {
   const who = person === 'man' ? 'a male fashion model' : person === 'neutral' ? 'a fashion model' : 'a female fashion model';
   const list = items.map((it, i) => `image ${i + 1}: ${clean(it.label) || 'item'} — ${SLOT_WORDS[it.slot] || 'item'}`).join('; ');
   return [
     `Create a full-length, head-to-toe editorial fashion photo of ${who} wearing ALL of the items shown in the ${items.length} reference images together as one outfit (${list}).`,
     bodyRule(body, 'The model'),
+    hairRule(hair, false),
     'Every item must be clearly visible and worn or carried naturally: clothes worn, shoes on the feet, bags carried or on the shoulder, jewellery, belts, hats and eyewear worn.',
     'Reproduce each item faithfully: exact colours, fabric, pattern, print, logos, cut, length and hardware. Do not add any clothing or accessories that are not in the reference images.',
     layeringRules(items),
@@ -113,7 +125,7 @@ function tryOnPrompt({ items, person = 'woman', body = '' } = {}) {
   ].filter(Boolean).join(' ');
 }
 
-module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, layeringRules, bodyRule, SLOT_WORDS };
+module.exports = { studioPrompt, tryOnPrompt, selfTryOnPrompt, layeringRules, bodyRule, hairRule, SLOT_WORDS };
 
 /** Builds the detection prompt and JSON schema from the app's own vocabulary (sent by the app). */
 function analyzeRequest(vocab) {
@@ -195,9 +207,14 @@ function stylistRequest(body) {
   const prompt = [
     'You are a senior fashion stylist with deep knowledge of runway, editorial and street-style dressing, and of how well-dressed public figures put outfits together.',
     `Rank ALL of the following ${outfits.length} outfits from the best to the weakest${occasion ? ` for a ${occasion} occasion` : ''}${weather ? ` in ${weather} weather` : ''}. Every outfit is made only of the listed pieces.`,
-    'Judge like a stylist: colour harmony and contrast; fabric compatibility (never linen with wool, tweed or corduroy; no satin with fleece; denim on denim and leather on leather only if deliberate; silk with denim and cashmere with leather are classic mixes; fabrics must suit the weather);',
-    'silhouette and proportion balance (a volume piece with a slim piece, cropped with high-waisted, long layers over short ones); formality consistency across pieces; and whether it follows a proven formula seen in street style and on well-dressed people.',
-    `For each outfit write one specific note of at most 22 words${arabic ? ', in Arabic, addressing the reader in the feminine form' : ''}: what makes it work, or the one change that would lift it. Talk about these pieces only; do not invent pieces, and do not claim that any named real person wore them.`,
+    'Work in this order for each outfit:',
+    '1. Study the fabrics first. For every piece, decide its fabric (use the one given; otherwise infer it from the name and type), its weight (light, mid, heavy), its season (summer-only, winter-only or all-year) and its register (dressy, everyday, sporty).',
+    '2. Check the fabric pairings. Never acceptable: a summer-only fabric (linen, seersucker, crochet, raffia or straw) with a winter-only one (fur or faux fur, shearling, down or puffer, fleece, velvet, tweed, corduroy), including in the shoes, bag or layer; satin, silk, sequins or lace with fleece or sweatshirt fabric; fur with a puffer, fleece or sweatshirt fabric.',
+    '   Poor unless deliberate: linen with wool; denim on denim; leather on leather; two heavy textures fighting each other. Classic mixes: silk with denim, cashmere with leather, silk with wool, fur with silk or denim, a knit with a satin skirt. Every fabric must suit the weather.',
+    '3. Then judge colour harmony and contrast; silhouette and proportion (a volume piece with a slim piece, cropped with high-waisted, long layers over short ones); formality consistency across pieces; and whether it follows a proven formula seen in street style and on well-dressed people.',
+    'Set "clash" to true only when the outfit has a real mistake from step 2 or a glaring formality clash that a stylist would never send out; otherwise false. Clashing outfits go last.',
+    `For each outfit write one specific note of at most 22 words${arabic ? ', in Arabic, addressing the reader in the feminine form' : ''}: what makes it work (mention the fabrics when they matter), or the one change that would lift it. Talk about these pieces only; do not invent pieces, and do not claim that any named real person wore them.`,
+    `Also suggest one hairstyle for each outfit in at most 8 words${arabic ? ', in Arabic' : ''} (for example "sleek low bun", "soft loose waves", "high ponytail"), chosen for the neckline and collar, the occasion, the weather and the mood of the outfit.`,
     'Return every id exactly once.',
     '',
     list,
@@ -207,7 +224,11 @@ function stylistRequest(body) {
     properties: {
       ranking: {
         type: 'ARRAY',
-        items: { type: 'OBJECT', properties: { id: { type: 'STRING', enum: outfits.map((o) => o.id) }, note: { type: 'STRING' } }, required: ['id', 'note'] },
+        items: {
+          type: 'OBJECT',
+          properties: { id: { type: 'STRING', enum: outfits.map((o) => o.id) }, clash: { type: 'BOOLEAN' }, note: { type: 'STRING' }, hair: { type: 'STRING' } },
+          required: ['id', 'clash', 'note', 'hair'],
+        },
       },
     },
     required: ['ranking'],
