@@ -57,7 +57,7 @@ export async function deleteAllData(): Promise<void> {
   deleteAllPhotos();
   try {
     for (const entry of Paths.cache.list()) {
-      if (entry instanceof File && entry.name.startsWith('sara-closet-export')) entry.delete();
+      if (entry instanceof File && (entry.name.startsWith('sara-closet-export') || entry.name.startsWith('sara-look-'))) entry.delete();
     }
   } catch {
     /* cache cleanup is best-effort */
