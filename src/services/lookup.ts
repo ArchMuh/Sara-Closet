@@ -195,7 +195,7 @@ export async function lookupProduct(
   }
   if (!(await isOnline())) return { kind: 'offline' };
   try {
-    const json = (await fetchJson(`${base}/v1/lookup`, { method: 'POST', body: JSON.stringify(q) })) as Record<string, unknown>;
+    const json = (await fetchJson(`${base}/v1/lookup`, { method: 'POST', body: JSON.stringify(q) }, 25000)) as Record<string, unknown>;
     const candidates = sanitizeCandidates(json?.candidates);
     const p = (json?.providers ?? {}) as Record<string, unknown>;
     const outcome = classifyAll(q, candidates);
