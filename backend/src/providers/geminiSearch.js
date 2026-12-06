@@ -12,7 +12,7 @@ const { candidate } = require('../validate.js');
  */
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 /** Tried in order when the default doesn't actually search (see lookup). */
-const FALLBACK_MODELS = ['gemini-3.1-flash', 'gemini-3-flash', 'gemini-2.5-flash'];
+const FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite'];
 /** "7844/577/681": the article-number format Inditex brands (Zara, Stradivarius, Bershka…) print. */
 const INDITEX_CODE = /^\d{4}\/\d{3}(\/\d{3})?$/;
 
