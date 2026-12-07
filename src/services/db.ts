@@ -61,7 +61,9 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   language: 'system',
   lookupEnabled: true, // free barcode database; only the barcode number is sent, and only when the user taps Look up
-  lookupUrl: process.env.EXPO_PUBLIC_LOOKUP_URL ?? '',
+  // The owner's Sara server, built in so a reinstall can't lose it. Not a secret: its AI routes still need
+  // the access code, and nothing is sent until the user turns AI photos on. Override with EXPO_PUBLIC_LOOKUP_URL.
+  lookupUrl: process.env.EXPO_PUBLIC_LOOKUP_URL ?? 'https://sara-closet-backend-eight.vercel.app',
   aiPhotos: false,
   accessCode: '',
   modelPerson: 'woman',

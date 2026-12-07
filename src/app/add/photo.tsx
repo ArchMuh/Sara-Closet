@@ -24,6 +24,7 @@ export default function AdjustPhoto() {
   const app = useApp();
   const c = app.colors;
   const draft = useDraft();
+  const [aiOffNote, setAiOffNote] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [fetchedSize, setFetchedSize] = useState<{ path: string; width: number; height: number } | null>(null);
   const [crop, setCrop] = useState<CropRect>(draft?.crop ?? FULL);
@@ -268,13 +269,21 @@ export default function AdjustPhoto() {
         <ChipRow>
           <Chip label={t('photo.original')} selected={!showAi && !showCut} onPress={() => toggleCutout(false)} />
           {caps.backgroundRemoval ? <Chip label={t('photo.cutout')} selected={showCut} onPress={() => toggleCutout(true)} /> : null}
-          {aiReady(app.settings) ? <Chip label={showAi ? t('photo.aiAgain') : t('photo.aiStudio')} selected={showAi} onPress={chooseAi} /> : null}
+          {aiReady(app.settings) ? (
+            <Chip label={showAi ? t('photo.aiAgain') : t('photo.aiStudio')} selected={showAi} onPress={chooseAi} />
+          ) : (
+            // Don't just hide it: say why it's not available and where to turn it on.
+            <Chip label={t('photo.aiStudio')} selected={false} onPress={() => setAiOffNote((v) => !v)} />
+          )}
           <Chip label={t('photo.resetCrop')} selected={false} onPress={() => setCrop(FULL)} />
         </ChipRow>
         {!caps.backgroundRemoval ? (
           <Txt variant="small" muted>
             {t('photo.cutoutUnavailable')}
           </Txt>
+        ) : null}
+        {aiOffNote && !aiReady(app.settings) ? (
+          <Banner text={app.settings.aiPhotos ? t('photo.aiNoServer') : t('photo.aiOff')} action={{ label: t('photo.aiOpenSettings'), onPress: () => router.push('/(tabs)/settings') }} />
         ) : null}
         {cutError ? <Banner tone="warn" text={cutError} /> : null}
         {draft.aiError && !showAi && !cutError ? <Banner tone="warn" text={t('photo.aiFailed', { reason: draft.aiError })} /> : null}
