@@ -41,7 +41,7 @@ function errorText(e) {
   return [e.name, e.message].filter(Boolean).join(': ') || JSON.stringify(e).slice(0, 200);
 }
 
-function fashn({ key, model = DEFAULT_MODEL, fetchImpl = fetch, pollMs = 2500, timeoutMs = 110000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
+function fashn({ key, model = DEFAULT_MODEL, fetchImpl = fetch, pollMs = 2500, timeoutMs = 240000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` };
   const fail = (msg, status = 502) => Object.assign(new Error(`FASHN: ${msg}`), { status });
 

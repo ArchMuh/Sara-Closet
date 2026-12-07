@@ -79,7 +79,8 @@ async function postJson(s: AiSettings, path: string, body: unknown): Promise<Rec
     if (e instanceof AiError) throw e;
   }
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 150000);
+  // FASHN's quality model can take 1.5–3 minutes per piece; the server allows 4, so wait a little longer.
+  const timer = setTimeout(() => ctrl.abort(), path === '/v1/tryon/fashn' ? 270000 : 150000);
   try {
     const res = await fetch(`${base}${path}`, {
       method: 'POST',
